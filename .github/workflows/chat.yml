@@ -1,0 +1,44 @@
+name: Deploy chat server to Cloudflare
+
+on:
+  push:
+    branches: ['main']
+    paths: ['chat/**', '.github/workflows/chat.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: 'chat'
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # skipped until the Cloudflare account is connected (see chat/README.md)
+    if: ${{ vars.CLOUDFLARE_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install pnpm
+        run: npm install -g pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: chat
+
+      - name: Type check
+        run: pnpm check
+        working-directory: chat
+
+      - name: Deploy
+        run: pnpm run deploy
+        working-directory: chat
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hoangdesu-chat",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // the hoangdesu.com zone is on Cloudflare, so the Worker can own this subdomain
+  "routes": [{ "pattern": "chat.hoangdesu.com", "custom_domain": true }],
+  // logs and traces in the dashboard (Workers > hoangdesu-chat > Observability)
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "Room" }]
+  },
+  // SQLite-backed Durable Objects are the ones the free plan allows
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://hoangdesu.com,https://www.hoangdesu.com"
+  }
+}

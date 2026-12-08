@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -26,39 +24,53 @@ body {
 * {
     margin: 0;
     padding: 0;
-    font-family: 'Poppins', sans-serif;
+    /* first line for browsers without CSS variables */
+    font-family: sans-serif;
+    font-family: var(--font-poppins), var(--font-vietnamese), sans-serif;
+}
+
+body {
+    /* the site has always been all Poppins Bold */
+    font-weight: 700;
 }
 
 nav {
-    width: 100vw;
-    /* padding: 20px 10px; */
+    /* left/right instead of 100vw, which overflows when there is a scrollbar */
+    left: 0;
+    right: 0;
+    top: 0;
+    z-index: 10;
     padding-top: 30px;
     position: fixed;
     background-color: transparent;
-    /* display: flex; */
-    /* flex-direction: row; */
-    /* justify-content: space-around; */
 }
 
 nav a {
     color: #ffc;
     text-decoration: none;
-    transform: 1s all ease;
     padding: 6px 15px;
     transition: 0.2s all ease;
     border-radius: 12px;
 }
 
 nav a:hover {
-    /* text-decoration: underline; */
     color: rgb(56, 49, 49);
     background-color: #ffc;
-    /* padding: 5px 16px; */
+}
+
+nav a:focus-visible {
+    color: rgb(56, 49, 49);
+    background-color: #ffc;
+    outline: none;
 }
 
 body main {
+    position: relative;
     display: flex;
-    height: 100vh;
+    min-height: 100vh;
+    min-height: 100svh;
+    box-sizing: border-box;
+    padding: 120px 0;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -69,6 +81,8 @@ h1 {
     padding: 0 10px;
     text-align: center;
     font-size: 6rem;
+    line-height: 1.2;
+    min-height: 1.2em;
     color: white;
     animation: glitch 3s 0s infinite alternate;
     margin: 50px 0;
@@ -115,12 +129,915 @@ h3:hover {
     50% {
         color: brown;
     }
-    
+
     75% {
         color: aliceblue;
     }
 
     100% {
         color: pink;
+    }
+}
+
+/* the longest greeting stays on one line on a phone */
+@media (max-width: 720px) {
+    h1 {
+        font-size: 13vw;
+    }
+}
+
+/* ---------- headline: typed with Telex ---------- */
+
+.headline {
+    position: relative;
+    padding: 50px 0;
+}
+
+.headline h1 {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.ime-pending {
+    text-decoration: underline;
+    text-decoration-thickness: 0.05em;
+    text-underline-offset: 0.12em;
+}
+
+.caret {
+    display: inline-block;
+    width: 0.06em;
+    height: 0.85em;
+    margin-left: 0.06em;
+    vertical-align: -0.06em;
+    background-color: currentColor;
+    animation: blink 1.05s steps(1) infinite;
+}
+
+.caret.typing {
+    animation: none;
+}
+
+@keyframes blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+.keys {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 12px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    color: rgba(255, 255, 204, 0.5);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+}
+
+.keys span {
+    font-family: ui-monospace, Menlo, Consolas, 'Courier New', monospace;
+}
+
+.keys .magic {
+    color: #f4b41a;
+    font-weight: 700;
+}
+
+.keys .ime {
+    display: inline-block;
+    min-width: 1.4em;
+    margin-right: 0.7em;
+    padding: 0 0.2em;
+    border: 1px solid rgba(255, 255, 204, 0.4);
+    border-radius: 4px;
+    letter-spacing: 0;
+    font-family: var(--font-poppins), var(--font-vietnamese), sans-serif;
+}
+
+/* ---------- lanterns ---------- */
+
+.lanterns {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 0;
+    pointer-events: none;
+    --k: 1;
+}
+
+.lanterns .wire {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 60px;
+    overflow: visible;
+}
+
+.lanterns .wire path {
+    fill: none;
+    stroke: rgba(255, 255, 204, 0.28);
+    stroke-width: 1;
+}
+
+.lantern {
+    position: absolute;
+    width: calc(var(--s) * var(--k) * 1px);
+    margin-left: calc(var(--s) * var(--k) * -0.5px);
+    transform-origin: 50% 0;
+    pointer-events: auto;
+}
+
+.lantern-sway {
+    position: relative;
+    transform-origin: 50% 0;
+    animation: sway 5s ease-in-out infinite alternate;
+}
+
+.lantern-body {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.lantern-glow {
+    position: absolute;
+    left: -90%;
+    right: -90%;
+    top: 0;
+    bottom: -30%;
+    animation: glow 3.2s ease-in-out infinite alternate;
+}
+
+.swing-left {
+    animation: swing-left 2.4s ease-out;
+}
+
+.swing-right {
+    animation: swing-right 2.4s ease-out;
+}
+
+@keyframes sway {
+    from {
+        transform: rotate(-3.5deg);
+    }
+
+    to {
+        transform: rotate(3.5deg);
+    }
+}
+
+@keyframes glow {
+    from {
+        opacity: 0.65;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+/* named after where the tassel goes: a positive rotation swings it left */
+@keyframes swing-left {
+    15% { transform: rotate(20deg); }
+    35% { transform: rotate(-13deg); }
+    55% { transform: rotate(7deg); }
+    75% { transform: rotate(-3deg); }
+    100% { transform: rotate(0); }
+}
+
+@keyframes swing-right {
+    15% { transform: rotate(-20deg); }
+    35% { transform: rotate(13deg); }
+    55% { transform: rotate(-7deg); }
+    75% { transform: rotate(3deg); }
+    100% { transform: rotate(0); }
+}
+
+@media (max-width: 640px) {
+    .lanterns {
+        --k: 0.75;
+    }
+
+    .lantern.wide-only {
+        display: none;
+    }
+}
+
+/* two rows of links instead of three on small phones */
+@media (max-width: 400px) {
+    nav a {
+        padding: 6px 9px;
+    }
+}
+
+/* short screens: tighten everything so it still fits without scrolling */
+@media (max-height: 700px) and (max-width: 640px) {
+    .lanterns {
+        --k: 0.6;
+    }
+}
+
+@media (max-height: 600px) and (max-width: 640px) {
+    .lanterns {
+        --k: 0.5;
+    }
+}
+
+@media (max-height: 600px) {
+    body main {
+        padding: 90px 0 80px;
+    }
+
+    .headline {
+        padding: 36px 0;
+    }
+
+    .keys {
+        bottom: 6px;
+    }
+
+    .worlds {
+        margin-top: 24px;
+    }
+}
+
+/* no room above the headline on a tiny phone or one held sideways */
+@media (max-width: 340px), (max-height: 480px) {
+    .lanterns {
+        display: none;
+    }
+}
+
+@media (max-height: 480px) {
+    body main {
+        padding: 76px 0 20px;
+    }
+
+    .headline {
+        padding: 28px 0;
+    }
+
+    .headline h1 {
+        font-size: 4rem;
+    }
+
+}
+
+/* ---------- cà phê sữa đá ---------- */
+
+.phin {
+    position: relative;
+    display: inline-block;
+    margin-left: 0.15em;
+    outline: none;
+}
+
+.phin svg {
+    display: block;
+    width: 1.52em;
+    height: 1.9em;
+    margin-bottom: -0.45em;
+}
+
+.phin-drip {
+    animation: drip 1.7s ease-in infinite;
+}
+
+@keyframes drip {
+    0% {
+        opacity: 0;
+        transform: translateY(0);
+    }
+
+    10% {
+        opacity: 1;
+    }
+
+    70% {
+        opacity: 1;
+        transform: translateY(7px);
+    }
+
+    71%,
+    100% {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+}
+
+.phin::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: 50%;
+    bottom: 115%;
+    transform: translateX(-50%);
+    padding: 3px 9px;
+    border-radius: 8px;
+    background-color: #ffc;
+    color: rgb(56, 49, 49);
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.phin:hover::after,
+.phin:focus::after {
+    opacity: 1;
+}
+
+/* ---------- 3D worlds ---------- */
+
+.worlds {
+    margin-top: 44px;
+    padding: 0 16px;
+    text-align: center;
+    color: rgba(255, 255, 204, 0.6);
+    font-size: 14px;
+}
+
+.worlds-label {
+    display: block;
+    font-weight: 400;
+    margin-bottom: 12px;
+}
+
+.worlds a {
+    display: inline-block;
+    margin: 4px 5px;
+    padding: 5px 14px;
+    border: 1px solid rgba(255, 255, 204, 0.3);
+    border-radius: 999px;
+    color: #ffc;
+    text-decoration: none;
+    transition: 0.2s all ease;
+}
+
+.worlds a:hover {
+    color: rgb(56, 49, 49);
+    background-color: #ffc;
+    border-color: #ffc;
+}
+
+.worlds a:focus-visible {
+    color: rgb(56, 49, 49);
+    background-color: #ffc;
+    border-color: #ffc;
+    outline: none;
+}
+
+/* ---------- time and lunar date in Vietnam ---------- */
+
+.vn-now {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 22px;
+    padding: 0 16px;
+    text-align: center;
+    color: rgba(255, 255, 204, 0.5);
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.7;
+    animation: fade-in 0.8s ease-out;
+}
+
+.vn-now span {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.vn-now .dot {
+    margin: 0 0.6em;
+}
+
+.vn-now .season {
+    display: inline-block;
+    margin-bottom: 10px;
+    padding: 3px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.season-tet {
+    background-color: #b3001b;
+    color: #ffd23f;
+}
+
+.season-trungthu {
+    background-color: #ffd23f;
+    color: #5a2d00;
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+/* on a phone held sideways the footer follows the content instead of overlapping it */
+@media (max-height: 480px) {
+    .vn-now {
+        position: static;
+        margin-top: 28px;
+    }
+}
+
+/* ---------- Tết blossoms ---------- */
+
+.petals {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 5;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.petal {
+    position: absolute;
+    top: -40px;
+    animation: fall 12s linear infinite;
+}
+
+.petal-sway {
+    display: block;
+    animation: petal-sway 3s ease-in-out infinite alternate;
+}
+
+.petal-sway svg {
+    display: block;
+}
+
+@keyframes fall {
+    to {
+        transform: translateY(110vh);
+    }
+}
+
+@keyframes petal-sway {
+    from {
+        transform: translateX(-18px) rotate(-40deg);
+    }
+
+    to {
+        transform: translateX(18px) rotate(160deg);
+    }
+}
+
+/* ---------- 404 ---------- */
+
+.lost {
+    text-align: center;
+    padding: 160px 16px 60px;
+}
+
+.lost-wire {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+}
+
+.lost-code {
+    color: pink;
+    font-size: 6rem;
+    font-weight: 700;
+    line-height: 1;
+    animation: glitch 3s 0s infinite alternate;
+}
+
+.lost-title {
+    margin-top: 18px;
+    color: #ffc;
+    font-size: 1.8rem;
+    font-weight: 700;
+}
+
+.lost-text {
+    max-width: 420px;
+    margin-top: 10px;
+    color: rgba(255, 255, 204, 0.6);
+}
+
+.lost-home {
+    display: inline-block;
+    margin-top: 32px;
+    padding: 8px 20px;
+    border-radius: 999px;
+    background-color: #ffc;
+    color: rgb(56, 49, 49);
+    font-weight: 700;
+    text-decoration: none;
+    transition: 0.2s all ease;
+}
+
+.lost-home:hover {
+    transform: scale(1.05);
+}
+
+/* ---------- quán cóc: the chat ---------- */
+
+.chat-fab {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 20;
+    padding: 8px 14px;
+    border: 1px solid rgba(255, 255, 204, 0.3);
+    border-radius: 999px;
+    background-color: rgba(20, 17, 14, 0.92);
+    color: #ffc;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s all ease;
+    animation: fade-in 0.8s ease-out;
+}
+
+.chat-fab:hover,
+.chat-fab:focus-visible,
+.chat-fab[aria-expanded='true'] {
+    border-color: #ffc;
+    outline: none;
+}
+
+.chat-online {
+    margin-left: 8px;
+    color: rgba(255, 255, 204, 0.7);
+    font-size: 12.5px;
+}
+
+.chat-online::before,
+.chat-dot {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background-color: #4ade80;
+    vertical-align: 1px;
+}
+
+.chat-unread {
+    position: absolute;
+    top: -7px;
+    right: -5px;
+    min-width: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background-color: #b3001b;
+    color: #ffd23f;
+    font-size: 11px;
+    line-height: 18px;
+}
+
+.chat-panel {
+    position: fixed;
+    right: 16px;
+    bottom: 70px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    width: 340px;
+    height: 460px;
+    max-height: calc(100vh - 100px);
+    border: 1px solid rgba(255, 255, 204, 0.18);
+    border-radius: 16px;
+    background-color: #14110e;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+    color: #ffc;
+    font-size: 14px;
+    overflow: hidden;
+    animation: chat-in 0.2s ease-out;
+}
+
+@keyframes chat-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.chat-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 12px 10px 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 204, 0.12);
+    font-weight: 400;
+}
+
+.chat-head strong {
+    font-weight: 700;
+}
+
+.chat-sub {
+    margin-top: 3px;
+    color: rgba(255, 255, 204, 0.55);
+    font-size: 12px;
+}
+
+.chat-close {
+    margin-left: 10px;
+    padding: 0 6px;
+    border: none;
+    background: none;
+    color: #ffc;
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.chat-list {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 4px 12px 12px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+.chat-empty {
+    margin-top: 48px;
+    padding: 0 16px;
+    text-align: center;
+    color: rgba(255, 255, 204, 0.5);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.chat-day {
+    margin: 14px 0 2px;
+    text-align: center;
+    color: rgba(255, 255, 204, 0.4);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.chat-msg {
+    margin-top: 10px;
+}
+
+.chat-msg.grouped {
+    margin-top: 3px;
+}
+
+.chat-msg.mine {
+    text-align: right;
+}
+
+.chat-meta {
+    margin: 0 4px 3px;
+    color: rgba(255, 255, 204, 0.4);
+    font-size: 11.5px;
+    font-weight: 400;
+}
+
+.chat-name {
+    font-weight: 700;
+}
+
+.mine .chat-name {
+    color: #ffc;
+}
+
+.chat-bubble {
+    display: inline-block;
+    max-width: 85%;
+    padding: 6px 11px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 204, 0.08);
+    color: #f5f0e1;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: left;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.mine .chat-bubble {
+    background-color: #ffc;
+    color: rgb(56, 49, 49);
+}
+
+.chat-notice {
+    padding: 6px 14px;
+    color: #ffd23f;
+    font-size: 12.5px;
+    font-weight: 400;
+    text-align: center;
+}
+
+.chat-form {
+    padding: 8px 10px 10px;
+    border-top: 1px solid rgba(255, 255, 204, 0.12);
+}
+
+.chat-as {
+    display: block;
+    margin: 0 4px 6px;
+    color: rgba(255, 255, 204, 0.5);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.chat-as input {
+    width: 160px;
+    margin-left: 6px;
+    padding: 1px 2px;
+    border: none;
+    border-bottom: 1px dashed rgba(255, 255, 204, 0.3);
+    border-radius: 0;
+    background: none;
+    color: #ffc;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.chat-as input:focus {
+    border-bottom-color: #ffc;
+    outline: none;
+}
+
+.chat-row {
+    display: flex;
+    align-items: center;
+}
+
+.chat-telex {
+    margin-right: 6px;
+    padding: 6px 7px;
+    border: 1px solid rgba(255, 255, 204, 0.3);
+    border-radius: 8px;
+    background: none;
+    color: rgba(255, 255, 204, 0.6);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.chat-telex.on {
+    border-color: #f4b41a;
+    background-color: #f4b41a;
+    color: #2a1d00;
+}
+
+.chat-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 14px;
+    border: 1px solid rgba(255, 255, 204, 0.2);
+    border-radius: 999px;
+    background-color: rgba(255, 255, 204, 0.07);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.chat-input::placeholder {
+    color: rgba(255, 255, 204, 0.4);
+}
+
+.chat-input:focus {
+    border-color: #ffc;
+    outline: none;
+}
+
+.chat-send {
+    margin-left: 6px;
+    padding: 8px 14px;
+    border: none;
+    border-radius: 999px;
+    background-color: #ffc;
+    color: rgb(56, 49, 49);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.chat-send:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* a phone gets the whole screen, and 16px inputs so iOS does not zoom in */
+@media (max-width: 640px) {
+    /* a round button, with the head count pinned to its corner */
+    .chat-fab {
+        right: 12px;
+        bottom: 12px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 50%;
+        font-size: 18px;
+        line-height: 42px;
+    }
+
+    .chat-fab-label {
+        display: none;
+    }
+
+    .chat-online {
+        position: absolute;
+        left: -8px;
+        top: -7px;
+        margin: 0;
+        padding: 0 6px 0 5px;
+        border: 1px solid rgba(255, 255, 204, 0.3);
+        border-radius: 999px;
+        background-color: #14110e;
+        font-size: 11px;
+        line-height: 16px;
+    }
+
+    .chat-online::before {
+        width: 6px;
+        height: 6px;
+        margin-right: 3px;
+        vertical-align: 0;
+    }
+
+    .chat-panel {
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: auto;
+        width: auto;
+        height: 100%;
+        max-height: none;
+        border: none;
+        border-radius: 0;
+    }
+
+    .chat-input,
+    .chat-as input {
+        font-size: 16px;
+    }
+
+    /* the footer keeps clear of the chat button */
+    .has-chat .vn-now {
+        padding: 0 60px;
+    }
+}
+
+/* which wraps it to three lines, so a short phone packs them tighter */
+@media (max-width: 640px) and (max-height: 600px) {
+    .has-chat .vn-now {
+        bottom: 12px;
+        line-height: 1.5;
+    }
+
+    .has-chat .vn-now .season {
+        margin-bottom: 6px;
+    }
+}
+
+/* ---------- motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .lantern-sway,
+    .lantern-glow,
+    .swing-left,
+    .swing-right,
+    .phin-drip,
+    .caret,
+    h1,
+    .lost-code,
+    .chat-panel {
+        animation: none;
+    }
+
+    h1,
+    .lost-code {
+        color: pink;
+    }
+
+    .petals {
+        display: none;
     }
 }

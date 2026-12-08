@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# hoangdesu.com v2
 
-## Getting Started
-
-First, run the development server:
+Personal site of Hoàng Nguyễn (Brian), built with Next.js 15 and exported as a
+static site to GitHub Pages (`output: 'export'`, built into `out/`).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+pnpm dev          # http://localhost:2602
+pnpm build-serve  # static build, served from out/
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Routes
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Route | What |
+| --- | --- |
+| `/` | The home page. Light on purpose: CSS animations only, no canvas, so old phones cope |
+| `/world` | Hội An by night, a 3D street of notice boards |
+| `/world2` | Sài Gòn, Nguyễn Huệ at golden hour |
+| `/world3` | Rừng, a jungle with fog of war and other live visitors (WebRTC via Trystero) |
+| 404 | "Lạc đường rồi!", served as `404.html` by GitHub Pages |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Vietnamese touches on the home page
 
-## Learn More
+- **Telex headline**: the greeting is typed live through a small Telex engine
+  (`app/_lib/telex.ts`), so `Hoangf` turns into `Hoàng` the way it does on a real
+  keyboard. The keys show underneath, with the ones that add accents highlighted.
+  The Japanese line replays romaji IME input (ぼくは → 僕は) from scripted frames.
+- **Hội An lanterns** hang from a wire under the nav. Brush one with the mouse
+  or tap it and it swings away from you.
+- **Cà phê sữa đá**: the coffee is a phin filter dripping into a glass.
+- **Saigon time and the lunar date** (âm lịch) in the footer, with the moon
+  phase and the year name, like on a Vietnamese wall calendar. The calendar
+  (`app/_lib/lunar.ts`) uses Hồ Ngọc Đức's algorithm in UTC+7, so it gives
+  Vietnamese dates where they differ from the Chinese calendar (Tết 2030 is on
+  2 February in Vietnam, 3 February in China).
+- **Seasons**: falling hoa mai blossoms and a greeting around Tết, and a greeting
+  around Trung Thu. To preview them on any day, open `/?season=tet` or
+  `/?season=trungthu`.
 
-To learn more about Next.js, take a look at the following resources:
+- **Quán cóc**, a live chat for whoever is on the page, named after the
+  roadside stalls with tiny plastic stools. Visitors start out named after a
+  street food (`Phở 42`), and on a computer a `VN` toggle types Vietnamese
+  through the same Telex engine as the headline. The server lives in
+  [`../chat`](../chat/README.md); the site connects to `NEXT_PUBLIC_CHAT_URL`
+  (set from the `CHAT_URL` repository variable at build time, and
+  `http://localhost:8787` under `pnpm dev`) and shows no chat at all without it.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The home page respects `prefers-reduced-motion`: no swaying, no blossoms, and the
+greetings swap instead of being typed.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Fonts
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Poppins has no Vietnamese subset, so letters such as `ớ` and `ệ` fall back to
+Be Vietnam Pro. Its files load on demand (by `unicode-range`), only on pages
+that contain such letters.

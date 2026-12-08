@@ -72,6 +72,9 @@ jobs:
       - name: Build project
         run: pnpm build
         working-directory: v2
+        env:
+          # the chat server, e.g. https://chat.hoangdesu.com; the chat stays hidden while it is unset
+          NEXT_PUBLIC_CHAT_URL: ${{ vars.CHAT_URL }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
