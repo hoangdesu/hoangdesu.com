@@ -13,7 +13,7 @@ const KEEP = 200;
 const PING_MS = 30000;
 
 type Message = { id: number; uid: string; name: string; text: string; at: number };
-type Status = 'connecting' | 'open' | 'retrying' | 'full' | 'down';
+type Status = 'connecting' | 'open' | 'retrying' | 'full';
 
 // everyone starts as a street food until they pick a name
 const DISHES = ['Bánh Mì', 'Phở', 'Bún Chả', 'Cơm Tấm', 'Bánh Xèo', 'Gỏi Cuốn', 'Hủ Tiếu', 'Bánh Bao', 'Chè', 'Xôi', 'Trà Đá', 'Bún Bò'];
@@ -24,7 +24,6 @@ const STATUS: Record<Status, string> = {
   open: '',
   retrying: 'Mất kết nối, đang thử lại… reconnecting',
   full: 'Too many tabs open, close one to chat',
-  down: 'Không kết nối được · chat is offline',
 };
 
 const NOTICES: Record<string, string> = {
@@ -116,9 +115,7 @@ export default function Chat() {
 
     let ws: WebSocket | null = null;
     let tries = 0;
-    let everOpen = false;
     let stopped = false;
-    let gaveUp = false;
     let retry = 0;
     let ping = 0;
 
@@ -131,7 +128,6 @@ export default function Chat() {
         return;
       }
       if (msg.type === 'hello') {
-        everOpen = true;
         tries = 0;
         setReady(true);
         setStatus('open');
@@ -168,11 +164,7 @@ export default function Chat() {
         if (stopped) return;
         if (e.code === 4008) return setStatus('full');
         tries++;
-        // never reached it: the server is not there, so stop trying
-        if (!everOpen && tries >= 3) {
-          gaveUp = true;
-          return setStatus('down');
-        }
+        // keep trying even if it was never reached: the chat shows up once the server does
         setStatus('retrying');
         const delay = Math.min(30000, 1000 * 2 ** tries) * (0.5 + Math.random());
         retry = window.setTimeout(connect, delay);
@@ -180,7 +172,7 @@ export default function Chat() {
     }
 
     function wake() {
-      if (document.hidden || ws || gaveUp) return;
+      if (document.hidden || ws) return;
       window.clearTimeout(retry);
       connect();
     }
