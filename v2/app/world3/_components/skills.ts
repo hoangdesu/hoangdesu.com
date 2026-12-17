@@ -18,7 +18,7 @@ import {
 import { consume, has, rewardOnce } from './shop';
 import { play } from './sound';
 
-export type SkillId = 'dash' | 'flare' | 'haste' | 'compass' | 'flash' | 'teleport';
+export type SkillId = 'dash' | 'shadow' | 'haste' | 'compass' | 'flash' | 'teleport';
 
 export type Skill = {
   id: SkillId;
@@ -35,7 +35,7 @@ export type Skill = {
 // cooldowns are short, URF-style: there is nothing to fight, so spam away
 export const SKILLS: Skill[] = [
   { id: 'dash', key: 'Q', icon: '💨', name: 'Lướt', en: 'Dash', about: 'Dash a few steps forward', cooldown: 1 },
-  { id: 'flare', key: 'W', icon: '🔥', name: 'Đuốc sáng', en: 'Torch flare', about: 'Throw your torch high: see far for 5 s', cooldown: 3 },
+  { id: 'shadow', key: 'W', icon: '👥', name: 'Phân thân', en: 'Shadow', about: 'Send your shadow ahead, even over a thicket: it sees for you, and pressing again within 5 s swaps you with it', cooldown: 4 },
   { id: 'haste', key: 'E', icon: '🍃', name: 'Gió', en: 'Tailwind', about: 'Walk 50% faster for 4 s', cooldown: 3 },
   { id: 'compass', key: 'R', icon: '🧭', name: 'La bàn', en: 'Compass', about: 'Show the way to the nearest hidden place', cooldown: 5 },
   { id: 'teleport', key: 'D', icon: '🌀', name: 'Dịch chuyển', en: 'Teleport', about: 'Point at home, a place you found or another visitor: after 3 s you are there', cooldown: 4, spell: true },
@@ -45,32 +45,39 @@ export const SKILLS: Skill[] = [
 const DASH = 6;
 const DASH_TIME = 0.18;
 const FLASH = 7;
-export const FLARE = 30;
+// how far the shadow flies, how long that takes, and how long it stays. It
+// sees as far as you do
+const SHADOW = 10;
+export const SHADOW_FLY = 200;
+export const SHADOW_TIME = 5000;
+export const SHADOW_VISION = VISION;
 export const TP_TIME = 3000;
 const OBJECTIVE_COOLDOWN = 10;
 
 export const FX_TIME: Record<Fx['kind'], number> = {
   flash: 700,
   dash: 450,
-  flare: 1400,
+  shadow: SHADOW_TIME,
   haste: 700,
   tp: TP_TIME + 700,
   tpcancel: 0,
   turtle: 4000,
   drum: 3200,
   firework: 2600,
+  swap: 600,
 };
 
 const COLOURS: Record<Fx['kind'], string> = {
   flash: '#fff3a0',
   dash: '#7dffb2',
-  flare: '#ffb347',
+  shadow: '#7a6cff',
   haste: '#8ff0ff',
   tp: '#c58bff',
   tpcancel: '#c58bff',
   turtle: '#ffd27a',
   drum: '#ffcf70',
   firework: '#ff6b9a',
+  swap: '#a99bff',
 };
 const FIREWORKS = ['#ff6b9a', '#ffd166', '#7dffb2', '#8ff0ff', '#c58bff', '#ff8a5c'];
 
@@ -95,6 +102,16 @@ export function receive(game: Game, fx: Fx) {
     game.fx = game.fx.filter((f) => !(f.kind === 'tp' && f.owner === fx.owner));
     return;
   }
+  // one shadow each: a new one replaces the old, and a swap leaves it
+  // standing where its owner was
+  if (fx.kind === 'shadow')
+    game.fx = game.fx.filter((f) => !(f.kind === 'shadow' && f.owner === fx.owner));
+  const shadow =
+    fx.kind === 'swap' && game.fx.find((f) => f.kind === 'shadow' && f.owner === fx.owner);
+  if (shadow) {
+    shadow.x = shadow.x2 = fx.x;
+    shadow.z = shadow.z2 = fx.z;
+  }
   const colour =
     fx.kind === 'firework'
       ? FIREWORKS[Math.floor(Math.random() * FIREWORKS.length)]
@@ -105,6 +122,12 @@ export function receive(game: Game, fx: Fx) {
 }
 const MAX_FX = 40;
 
+// where a shadow effect's shadow is: flying out, then waiting
+export function shadowAt(fx: Fx, now: number) {
+  const k = Math.min(1, (now - fx.t) / SHADOW_FLY);
+  return { x: fx.x + (fx.x2 - fx.x) * k, z: fx.z + (fx.z2 - fx.z) * k, flying: k < 1 };
+}
+
 export const speedBoost = (game: Game, now: number) =>
   (game.hero.haste > now ? 1.5 : 1) *
   (game.hero.blessed > now ? 1.25 : 1) *
@@ -112,7 +135,7 @@ export const speedBoost = (game: Game, now: number) =>
   (has(game, 'sandals') ? 1.15 : 1);
 
 export const visionOf = (game: Game, now: number) =>
-  (game.hero.flare > now ? FLARE : VISION) +
+  VISION +
   (game.hero.blessed > now ? 4 : 0) +
   (has(game, 'lantern') ? 8 : 0);
 
@@ -173,7 +196,14 @@ function nearestHidden(game: Game) {
 export function cast(game: Game, id: SkillId, aim?: Point | null) {
   const now = performance.now();
   const { hero } = game;
-  if (hero.teleport || !ready(game, id, now)) return;
+  if (hero.teleport) return;
+  // the shadow is out: pressing again swaps places with it, cooldown or not
+  if (id === 'shadow' && hero.shadow && !hero.shadow.spent) {
+    if (now - hero.shadow.start < SHADOW_FLY) hero.shadow.swap = true;
+    else swap(game);
+    return;
+  }
+  if (!ready(game, id, now)) return;
   const from = { x: hero.x, z: hero.z };
   const dir = direction(game, aim);
 
@@ -208,12 +238,23 @@ export function cast(game: Game, id: SkillId, aim?: Point | null) {
       play('flash');
       break;
     }
-    case 'flare':
-      hero.flare = now + 5000;
-      game.fog?.reveal(hero.x, hero.z, FLARE);
-      emit(game, 'flare', from);
-      play('flare');
+    case 'shadow': {
+      // towards the cursor, as far as it points, then back to the nearest
+      // open spot: walls or not
+      const far = aim ? Math.min(SHADOW, Math.hypot(aim.x - hero.x, aim.z - hero.z)) : SHADOW;
+      let to = from;
+      for (let d = far; d >= 0; d -= 0.25) {
+        const x = hero.x + dir.x * d;
+        const z = hero.z + dir.z * d;
+        if (!standable(x, z)) continue;
+        to = { x, z };
+        break;
+      }
+      hero.shadow = { from, to, ...from, start: now, swap: false, spent: false };
+      emit(game, 'shadow', from, to);
+      play('shadow');
       break;
+    }
     case 'haste':
       hero.haste = now + 4000;
       emit(game, 'haste', from);
@@ -294,6 +335,22 @@ export function travel(game: Game, target: Target) {
   stopChannel = play('teleport');
 }
 
+// you go where the shadow is, and it stays where you were
+function swap(game: Game) {
+  const { hero } = game;
+  const shadow = hero.shadow!;
+  const from = { x: hero.x, z: hero.z };
+  hero.x = shadow.x;
+  hero.z = shadow.z;
+  Object.assign(shadow, { from, to: from, ...from, swap: false, spent: true });
+  hero.path = [];
+  hero.dash = null;
+  hero.target = null;
+  hero.recall = -1;
+  emit(game, 'swap', from, hero);
+  play('swap');
+}
+
 // consumables from the shop, by bag slot
 export const consumeSlot = (game: Game, index: number) =>
   consume(game, index, (id) => applyItem(game, id));
@@ -346,10 +403,23 @@ export function awaken(game: Game, id: string) {
   }
 }
 
-// per frame: dashes, teleports and the compass. True while the hero is busy
-// and shouldn't follow its path.
+// per frame: the shadow, dashes, teleports and the compass. True while the
+// hero is busy and shouldn't follow its path.
 export function step(game: Game, dt: number, now: number) {
   const { hero } = game;
+  const shadow = hero.shadow;
+  if (shadow && now - shadow.start > SHADOW_TIME) hero.shadow = null;
+  else if (shadow) {
+    const k = Math.min(1, (now - shadow.start) / SHADOW_FLY);
+    shadow.x = shadow.from.x + (shadow.to.x - shadow.from.x) * k;
+    shadow.z = shadow.from.z + (shadow.to.z - shadow.from.z) * k;
+    // pressed again while it flew: swap as it lands
+    if (k >= 1 && shadow.swap) {
+      shadow.swap = false;
+      if (!hero.teleport) swap(game);
+    }
+  }
+
   if (hero.compass > now) {
     // re-plan now and then, as you walk
     if (!hero.guide.length || Math.hypot(hero.guide[0].x - hero.x, hero.guide[0].z - hero.z) > 3 || Math.random() < dt * 2) {

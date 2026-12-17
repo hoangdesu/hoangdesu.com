@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { EMOTES, EMOTE_NAMES, type Game } from './game';
 import { OBJECTIVES, SPOTS } from './level';
-import { SKILLS } from './skills';
+import { SHADOW_TIME, SKILLS } from './skills';
 
 const SPOTS_BY_ID = Object.fromEntries(SPOTS.map((s) => [s.id, s]));
 
@@ -108,7 +108,7 @@ export const press = (action: () => void) => ({
 const CENTRE = 64;
 const LAYOUT: Record<string, [number, number, number]> = {
   dash: [0, 100, 56],
-  flare: [30, 100, 56],
+  shadow: [30, 100, 56],
   haste: [60, 100, 56],
   compass: [90, 100, 56],
   flash: [15, 170, 48],
@@ -222,7 +222,9 @@ export function Utilities({
   );
 }
 
-// the dark sweep over a button while it recharges, with the seconds left
+// the dark sweep over a button while it recharges, with the seconds left.
+// While your shadow is out the shadow's button swaps instead: a violet
+// sweep for the time it has left
 export function Cooldown({ game, id }: { game: Game; id: string }) {
   const el = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -230,8 +232,17 @@ export function Cooldown({ game, id }: { game: Game; id: string }) {
     let frame = 0;
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      const left = (game.cooldowns[id] ?? 0) - performance.now();
+      const now = performance.now();
+      const left = (game.cooldowns[id] ?? 0) - now;
       const span = el.current!;
+      const shadow = id === 'shadow' ? game.hero.shadow : null;
+      if (shadow && !shadow.spent) {
+        const share = 1 - (now - shadow.start) / SHADOW_TIME;
+        span.style.display = 'flex';
+        span.style.background = `conic-gradient(rgba(122,108,255,0.6) ${Math.max(0, share) * 360}deg, rgba(122,108,255,0.15) 0)`;
+        span.textContent = '⇄';
+        return;
+      }
       if (left <= 0) {
         span.style.display = 'none';
         return;

@@ -37,6 +37,7 @@ import {
   walkable,
 } from './level';
 import {
+  SHADOW_VISION,
   SKILLS,
   type SkillId,
   awaken,
@@ -59,6 +60,8 @@ const STRIDE = 1.7;
 const TAP_TIME = 300;
 const TAP_SLOP = 12;
 const RECALL_TIME = 3.5;
+// further than any walk or dash goes in a frame: a swap or a teleport
+const JUMP = 4;
 // camera tilt from the ground, like a MOBA
 const PITCH = MathUtils.degToRad(60);
 const EDGE = 18;
@@ -112,6 +115,7 @@ export default function Hero({
       speed: 0,
       place: null as string | null,
       revealed: { x: Infinity, z: Infinity },
+      shadowRevealed: { x: Infinity, z: Infinity },
       saved: 0,
       // input
       mouse: { x: 0, y: 0, inside: false },
@@ -516,11 +520,13 @@ export default function Hero({
       }
     }
     const moved = Math.hypot(hero.x - startX, hero.z - startZ);
+    // a jump isn't a walk: no running on the spot, no turning, no footstep
+    const jumped = moved > JUMP;
     // a zero-length frame would make the speed NaN, and the walk cycle with it
-    if (dt > 0) state.speed = MathUtils.damp(state.speed, moved / dt, 12, dt);
+    if (dt > 0) state.speed = MathUtils.damp(state.speed, jumped ? 0 : moved / dt, 12, dt);
     // a teleport: jump the camera there too
     if (moved > 12) state.snap = true;
-    else if (moved > 1e-4) {
+    else if (moved > 1e-4 && !jumped) {
       const target = Math.atan2(hero.x - startX, hero.z - startZ);
       const turn = Math.atan2(
         Math.sin(target - state.facing),
@@ -579,6 +585,17 @@ export default function Hero({
       state.revealed.x = hero.x;
       state.revealed.z = hero.z;
     }
+    // and so does your shadow
+    const shadow = hero.shadow;
+    if (
+      fog &&
+      shadow &&
+      Math.hypot(shadow.x - state.shadowRevealed.x, shadow.z - state.shadowRevealed.z) > 0.8
+    ) {
+      fog.reveal(shadow.x, shadow.z, SHADOW_VISION);
+      state.shadowRevealed.x = shadow.x;
+      state.shadowRevealed.z = shadow.z;
+    }
     if (fog && now - state.saved > 3000) {
       state.saved = now;
       fog.save();
@@ -586,6 +603,7 @@ export default function Hero({
     const vision = fogUniforms.uVision.value;
     vision[0].set(hero.x, hero.z, visionOf(game, now));
     let count = 1;
+    if (shadow) vision[count++].set(shadow.x, shadow.z, SHADOW_VISION);
     for (const other of game.others.values()) {
       if (count >= MAX_VISION) break;
       // not placed yet: it would lift the fog at the centre of the map

@@ -30,13 +30,15 @@ export type Ping = { x: number; z: number; t: number; colour: string };
 export const FX_KINDS = [
   'flash',
   'dash',
-  'flare',
+  'shadow',
   'haste',
   'tp',
   'tpcancel',
   'turtle',
   'drum',
   'firework',
+  // added last: a peer on an older version ignores it
+  'swap',
 ] as const;
 export type FxKind = (typeof FX_KINDS)[number];
 export type Fx = {
@@ -88,8 +90,18 @@ export type Game = {
     dash: { from: Point; to: Point; t: number } | null;
     // `follow`: teleporting to another visitor, who may walk off meanwhile
     teleport: { to: Point; t: number; start: number; follow?: string } | null;
+    // the shadow you sent out: it flies `from` -> `to`, then waits there.
+    // `swap`: pressed again while it was still flying; `spent`: swapped already
+    shadow: {
+      from: Point;
+      to: Point;
+      x: number;
+      z: number;
+      start: number;
+      swap: boolean;
+      spent: boolean;
+    } | null;
     haste: number;
-    flare: number;
     compass: number;
     blessed: number;
     coffee: number;
@@ -162,8 +174,8 @@ export function createGame(): Game {
       facing: Math.PI,
       dash: null,
       teleport: null,
+      shadow: null,
       haste: 0,
-      flare: 0,
       compass: 0,
       blessed: 0,
       coffee: 0,

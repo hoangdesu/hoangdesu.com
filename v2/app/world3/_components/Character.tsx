@@ -55,7 +55,7 @@ export type CharacterHandle = { pose: (pose: Pose) => void };
 const EMOTE_TIME = 3000;
 // bigger than life, like a MOBA hero, so you can see the legs move from up
 // here; the gait is picked for this size so the feet don't skate
-const SCALE = 1.5;
+export const SCALE = 1.5;
 const MOTES = 14;
 const BURST_TIME = 500;
 const CHANNEL = { recall: '#4fb8ff', teleport: '#b06bff' };

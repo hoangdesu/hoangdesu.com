@@ -507,7 +507,6 @@ function Buffs({ game }: { game: Game }) {
         [
           ['⚔️', hero.blessed],
           ['🍃', hero.haste],
-          ['🔥', hero.flare],
           ['☕', hero.coffee],
           ['🧭', hero.compass],
         ] as const

@@ -17,7 +17,8 @@ import { type Sound, play } from './sound';
 const FX_SOUNDS: Partial<Record<(typeof FX_KINDS)[number], Sound>> = {
   flash: 'flash',
   dash: 'dash',
-  flare: 'flare',
+  shadow: 'shadow',
+  swap: 'swap',
   haste: 'haste',
   tp: 'teleport',
   turtle: 'gong',

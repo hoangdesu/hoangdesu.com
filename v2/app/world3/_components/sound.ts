@@ -21,7 +21,8 @@ export type Sound =
   | 'arrive'
   | 'flash'
   | 'dash'
-  | 'flare'
+  | 'shadow'
+  | 'swap'
   | 'haste'
   | 'compass'
   | 'teleport'
@@ -189,10 +190,17 @@ const SOUNDS: Record<Sound, (out: AudioNode) => (AudioScheduledSourceNode | void
     tone(o, { freq: 1400, to: 2800, dur: 0.12, type: 'square', gain: 0.04 });
   },
   dash: (o) => void noise(o, { dur: 0.28, freq: 300, to: 1800, q: 1.5, gain: 0.3 }),
-  flare: (o) => {
-    noise(o, { dur: 0.7, filter: 'lowpass', freq: 200, to: 2400, gain: 0.35, attack: 0.05 });
-    for (let k = 0; k < 6; k++)
-      noise(o, { dur: 0.03, filter: 'highpass', freq: 3000, gain: 0.15, delay: 0.15 + Math.random() * 0.6 });
+  // a dark whoosh flying off, and a low hum as it settles
+  shadow: (o) => {
+    noise(o, { dur: 0.35, freq: 1600, to: 250, q: 2, gain: 0.3, attack: 0.02 });
+    tone(o, { freq: 330, to: 110, dur: 0.4, type: 'triangle', gain: 0.07 });
+    tone(o, { freq: 82, dur: 0.9, gain: 0.08, delay: 0.15 });
+  },
+  // the same whoosh both ways at once
+  swap: (o) => {
+    noise(o, { dur: 0.2, freq: 300, to: 2600, q: 3, gain: 0.25 });
+    noise(o, { dur: 0.2, freq: 2600, to: 300, q: 3, gain: 0.2 });
+    tone(o, { freq: 220, to: 660, dur: 0.16, type: 'square', gain: 0.03 });
   },
   haste: (o) => {
     noise(o, { dur: 0.55, freq: 700, to: 3200, q: 2, gain: 0.18, attack: 0.1 });

@@ -1,23 +1,25 @@
 'use client';
 
 // The move marker under the cursor, the pings visitors drop on the map, the
-// flashes and glows of everyone's skills, the compass's trail, and the
-// ring round whatever a teleport is pointing at
+// flashes and glows of everyone's skills, everyone's shadows, the compass's
+// trail, and the ring round whatever a teleport is pointing at
 
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import {
   AdditiveBlending,
   type Group,
   type Mesh,
-  type MeshBasicMaterial,
+  MeshBasicMaterial,
   Shape,
   ShapeGeometry,
 } from 'three';
 
+import { Avatar, type AvatarHandle, ConicalHat } from '../../world/_components/Avatar';
+import { SCALE } from './Character';
 import type { Fx, Game } from './game';
 import { groundHeight } from './level';
-import { FLARE, FX_TIME, TP_TIME } from './skills';
+import { FX_TIME, SHADOW_TIME, TP_TIME, shadowAt } from './skills';
 
 const MARKER_TIME = 450;
 export const PING_TIME = 3500;
@@ -111,8 +113,19 @@ function looks(fx: Fx, now: number): [Look, Look] {
       const look = { ring: 0.4 + a * 1.5, ringOpacity: (1 - a) * 0.8 };
       return [{ ...from, ...look }, { ...to, ...look }];
     }
-    case 'flare':
-      return [{ ...from, ring: 1 + a * FLARE, ringOpacity: (1 - a) * 0.7, height: 1 + 8 * (1 - a), width: 0.6, columnOpacity: (1 - a) * 0.6 }, null];
+    case 'shadow': {
+      // a ring under the shadow while it lasts, and a puff where it left you
+      const fade = Math.min(1, (SHADOW_TIME - (now - fx.t)) / 500);
+      const puff = (now - fx.t) / 400;
+      return [
+        { ...shadowAt(fx, now), ring: 1.1 + 0.06 * pulse, ringOpacity: 0.6 * fade },
+        puff < 1 ? { ...from, ring: 0.4 + puff * 2, ringOpacity: 1 - puff } : null,
+      ];
+    }
+    case 'swap': {
+      const look = { ring: 0.4 + a * 2.2, ringOpacity: 1 - a, height: 3.2, width: 0.3, columnOpacity: (1 - a) * 0.7 };
+      return [{ ...from, ...look }, { ...to, ...look }];
+    }
     case 'haste':
       return [{ ...from, ring: 0.6 + a * 2, ringOpacity: 1 - a }, null];
     case 'tp': {
@@ -202,6 +215,66 @@ function FxSlots({ game }: { game: Game }) {
           ])}
         </group>
       ))}
+    </group>
+  );
+}
+
+const MAX_SHADOWS = 4;
+const SHADOW_OPACITY = 0.85;
+// fading in as it leaves you, and out at the end
+const SHADOW_IN = 120;
+const SHADOW_OUT = 500;
+
+// yours first, then the newest
+const shadowsOf = (game: Game) =>
+  game.fx
+    .filter((fx) => fx.kind === 'shadow')
+    .sort((a, b) => Number(b.owner === 'me') - Number(a.owner === 'me') || b.t - a.t);
+
+// one shadow: the explorer, hat and all, in ink. It runs as it flies out,
+// then stands and waits
+function Shadow({ game, slot }: { game: Game; slot: number }) {
+  const root = useRef<Group>(null);
+  const body = useRef<Group>(null);
+  const avatar = useRef<AvatarHandle>(null);
+  const facing = useRef(0);
+  const ink = useMemo(
+    () => new MeshBasicMaterial({ color: '#15112b', transparent: true, toneMapped: false }),
+    [],
+  );
+  useEffect(() => () => ink.dispose(), [ink]);
+  useFrame(() => {
+    const now = performance.now();
+    const fx = shadowsOf(game)[slot];
+    const g = root.current!;
+    const age = fx ? now - fx.t : Infinity;
+    if (age >= SHADOW_TIME) {
+      g.visible = false;
+      return;
+    }
+    g.visible = true;
+    // all of it in ink, the hat too (it may mount a frame after the body)
+    body.current?.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh || mesh.material === ink) return;
+      mesh.material = ink;
+      mesh.castShadow = false;
+    });
+    const { x, z, flying } = shadowAt(fx, now);
+    if (flying) facing.current = Math.atan2(fx.x2 - fx.x, fx.z2 - fx.z);
+    g.position.set(x, groundHeight(x, z), z);
+    g.rotation.y = facing.current;
+    avatar.current?.update(flying ? 9 : 0, true);
+    ink.opacity =
+      SHADOW_OPACITY * Math.min(1, age / SHADOW_IN, (SHADOW_TIME - age) / SHADOW_OUT);
+  });
+  return (
+    <group ref={root} visible={false}>
+      <Suspense fallback={null}>
+        <group ref={body} scale={SCALE}>
+          <Avatar ref={avatar} shirt='#000' hat={<ConicalHat />} hand={null} />
+        </group>
+      </Suspense>
     </group>
   );
 }
@@ -302,6 +375,9 @@ export default function Effects({ game }: { game: Game }) {
       <Marker game={game} />
       <Pings game={game} />
       <FxSlots game={game} />
+      {Array.from({ length: MAX_SHADOWS }, (_, k) => (
+        <Shadow key={k} game={game} slot={k} />
+      ))}
       <Guide game={game} />
     </>
   );
