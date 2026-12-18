@@ -9,10 +9,11 @@ import Credits from '../../world/_components/Credits';
 import { resumeHref, sectionById } from '../content';
 import { EMOTES, EMOTE_NAMES, type Game } from './game';
 import { PLACES } from './level';
+import GameChat from './GameChat';
 import Minimap from './Minimap';
 import type { NetStatus, Peer } from './net';
 import PlaceOverlay from './PlaceOverlay';
-import Players from './Players';
+import Players, { rowsOf } from './Players';
 import {
   ITEMS,
   REWARDS,
@@ -58,7 +59,8 @@ type Props = {
   onEmote: (index: number) => void;
   onPing: (x: number, z: number) => void;
   onLock: () => void;
-  onForget: () => void;
+  // wipe what was explored, or everything (coins and items too), and reload
+  onRestart: (what: 'explored' | 'all') => void;
   // the gear you show changed (bought or sold)
   onGear: (gear: number) => void;
 };
@@ -182,22 +184,28 @@ function Playing({
   onEmote,
   onPing,
   onLock,
-  onForget,
+  onRestart,
   onGear,
 }: Props) {
   const [log, setLog] = useState(!touch);
   const [menu, setMenu] = useState(false);
   const [shop, setShop] = useState(false);
   const [players, setPlayers] = useState(false);
+  // on a phone: the full-screen chat is open; on a computer: typing in the corner chat
   const [chat, setChat] = useState(false);
+  // "start over" asks twice
+  const [sure, setSure] = useState(false);
   // the players list is up while Tab is held, like a MOBA's scoreboard
   const holding = useRef(false);
   const [armed, setArmed] = useState(false);
   const [picking, setPicking] = useState(false);
   const [muted, setMute] = useState(isMuted);
   const section = reading ? sectionById(reading) : undefined;
-  const unread = useUnread(lobby, chat);
-  const online = lobby.ready ? Math.max(lobby.online, 1) : peers.length + 1;
+  // a computer shows new messages in the corner anyway
+  const unread = useUnread(lobby, chat || !touch);
+  // the same people the players list shows: the server's, and anyone walking
+  // about with you that it has no seat for
+  const online = rowsOf({ lobby, peers, me, mastery: found.length, gear }).length;
 
   // mirror the flags the scene changes: ping armed, choosing a teleport
   useEffect(() => {
@@ -208,6 +216,14 @@ function Playing({
     return () => clearInterval(timer);
   }, [game]);
   useEffect(() => onMuted(setMute), []);
+  useEffect(() => {
+    if (!sure) return;
+    const id = window.setTimeout(() => setSure(false), 5000);
+    return () => window.clearTimeout(id);
+  }, [sure]);
+  useEffect(() => {
+    if (!menu) setSure(false);
+  }, [menu]);
   // a place fills the screen: the explorer stops and waits until it is closed
   // (it may have been opened from the log mid-walk)
   useEffect(() => {
@@ -268,7 +284,6 @@ function Playing({
       } else if (e.code === 'Enter' && lobby.ready) {
         e.preventDefault();
         setChat(true);
-        document.querySelector<HTMLInputElement>('.chat-input')?.focus();
       }
     };
     const up = (e: KeyboardEvent) => e.code === 'Tab' && release();
@@ -343,7 +358,7 @@ function Playing({
         {touch ? (
           <div className='flex flex-col items-start gap-2'>
             <div className={`${glass} pointer-events-auto rounded-2xl p-1`}>
-              <Minimap game={game} size={112} found={found} shirt={me.shirt} onPing={ping} />
+              <Minimap game={game} size={128} found={found} shirt={me.shirt} onPing={ping} />
             </div>
             <Utilities game={game} armed={armed} onEmote={onEmote} onArm={arm} />
             <div className='pointer-events-auto flex items-center gap-1'>
@@ -376,7 +391,7 @@ function Playing({
             {lobby.ready && (
               <button
                 type='button'
-                onClick={() => setChat((open) => !open)}
+                onClick={() => setChat((open) => (touch ? !open : true))}
                 aria-label={unread ? `Chat, ${unread} new` : 'Chat'}
                 aria-expanded={chat}
                 aria-controls='chat-panel'
@@ -467,7 +482,7 @@ function Playing({
           </div>
 
           <div className={`${glass} fixed bottom-0 right-0 z-20 m-3 rounded-2xl p-1.5`}>
-            <Minimap game={game} size={208} found={found} shirt={me.shirt} onPing={ping} />
+            <Minimap game={game} size={248} found={found} shirt={me.shirt} onPing={ping} />
           </div>
         </>
       )}
@@ -476,15 +491,9 @@ function Playing({
 
       {shop && <ShopPanel game={game} touch={touch} onClose={() => setShop(false)} onGear={onGear} />}
 
-      {chat && (
-        <ChatPanel
-          lobby={lobby}
-          name={me.name}
-          className={touch ? 'game sheet' : 'game'}
-          onClose={() => setChat(false)}
-          onSent={touch ? undefined : () => document.querySelector<HTMLInputElement>('.chat-input')?.blur()}
-        />
-      )}
+      {touch
+        ? chat && <ChatPanel lobby={lobby} name={me.name} className='game sheet' onClose={() => setChat(false)} />
+        : lobby.ready && <GameChat lobby={lobby} name={me.name} active={chat} onActive={setChat} />}
 
       {players && (
         <Players
@@ -528,12 +537,21 @@ function Playing({
               <button
                 type='button'
                 onClick={() => {
-                  onForget();
+                  onRestart('explored');
                   setMenu(false);
                 }}
                 className='rounded-xl bg-white/5 px-4 py-3 text-left font-normal opacity-80'
               >
                 🌫️ Forget what I explored (keeps your coins and gear)
+              </button>
+              <button
+                type='button'
+                onClick={() => (sure ? onRestart('all') : setSure(true))}
+                className={`rounded-xl px-4 py-3 text-left font-normal transition ${sure ? 'bg-[#b3001b] text-white' : 'bg-white/5 opacity-80'}`}
+              >
+                {sure
+                  ? '⚠️ Sure? Places, coins and everything you bought will be gone. Tap again'
+                  : '🔄 Start over: places, coins and items, all of it'}
               </button>
             </div>
             <p className='mt-4 text-[11px] font-normal opacity-60'>
@@ -541,8 +559,10 @@ function Playing({
               public Nostr relays), so other explorers can see your IP address.
               Positions, emotes, pings, effects, the gear you show and how many
               places you found are all that is shared that way. The chat and
-              the list of who is online go through this site&rsquo;s server,
-              which keeps the last messages under a random id, not your
+              the list of who is online go through this site&rsquo;s server.
+              Under a random id, it keeps the last messages and, for a year,
+              each visit: how long, which pages, how many places you found,
+              phone or computer, and the site that linked here. Never your
               address (the web server&rsquo;s logs see it, as on any site).
             </p>
             <Credits className='mt-2 text-[11px] font-normal opacity-70' />

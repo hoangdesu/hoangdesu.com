@@ -8,10 +8,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -38,6 +40,9 @@ const (
 	// the people list goes out at most this often, whatever is changing
 	presenceDelay = 250 * time.Millisecond
 	maxPeople     = 200
+	// a visit ends this long after its last tab closed, so a reload, a network
+	// blip or a deploy doesn't split it in two
+	visitGrace = 30 * time.Second
 )
 
 type Message struct {
@@ -73,7 +78,25 @@ type Person struct {
 	Since   int64    `json:"since"`
 }
 
-var places = map[string]bool{"jungle": true, "archive": true}
+var (
+	places  = map[string]bool{"jungle": true, "archive": true}
+	devices = map[string]bool{"touch": true, "mouse": true}
+)
+
+// one person's visit, however many tabs; written to the database as it ends
+type visit struct {
+	id      int64
+	started time.Time
+	left    time.Time
+	sockets int
+	leaving *time.Timer
+	// pages seen, in order; most places found; messages sent
+	pages    []string
+	found    int
+	messages int
+	device   string
+	referrer string
+}
 
 type client struct {
 	conn  *websocket.Conn
@@ -88,6 +111,7 @@ type client struct {
 	profile *Profile
 	where   string
 	updated time.Time
+	visit   *visit
 }
 
 type bucket struct {
@@ -125,6 +149,9 @@ type Room struct {
 	// sockets let in, so a shutdown can wait for their goodbyes; added to
 	// under mu and never once shutting, so no Add races the Wait
 	open sync.WaitGroup
+	// visits under way, by uid
+	visits map[string]*visit
+	grace  time.Duration
 }
 
 func newRoom(store *Store, origins []string) *Room {
@@ -133,6 +160,8 @@ func newRoom(store *Store, origins []string) *Room {
 		origins: origins,
 		clients: map[*client]struct{}{},
 		buckets: map[string]*bucket{},
+		visits:  map[string]*visit{},
+		grace:   visitGrace,
 	}
 }
 
@@ -239,9 +268,7 @@ func (r *Room) join(c *client) (websocket.StatusCode, string) {
 	r.clients[c] = struct{}{}
 	r.open.Add(1)
 	online := r.onlineLocked()
-	if err := r.store.visit(c.since, online); err != nil {
-		slog.Error("cannot count the visit", "err", err)
-	}
+	r.arriveLocked(c, online)
 	history, err := r.store.history(historySize)
 	if err != nil {
 		slog.Error("cannot read the history", "err", err)
@@ -261,6 +288,7 @@ func (r *Room) leave(c *client) {
 	if _, ok := r.clients[c]; ok {
 		r.dropLocked(c, websocket.StatusNormalClosure, "bye")
 	}
+	r.departLocked(c)
 	r.presenceChangedLocked()
 	slog.Info("leave", "uid", c.uid, "online", r.onlineLocked())
 }
@@ -279,6 +307,77 @@ func (r *Room) close() {
 	for c := range r.clients {
 		r.dropLocked(c, websocket.StatusGoingAway, "restarting")
 	}
+	// the process is going: every visit ends now
+	now := time.Now()
+	for uid, v := range r.visits {
+		if v.left.IsZero() {
+			v.left = now
+		}
+		r.endVisitLocked(uid, v)
+	}
+}
+
+// ---------- visits ----------
+
+// a socket came in: the start of a visit, or another tab of one under way
+func (r *Room) arriveLocked(c *client, online int) {
+	v := r.visits[c.uid]
+	if v == nil {
+		v = &visit{started: c.since}
+		id, err := r.store.startVisit(c.uid, c.since)
+		if err != nil {
+			slog.Error("cannot record the visit", "err", err)
+		}
+		v.id = id
+		r.visits[c.uid] = v
+		if err := r.store.visit(c.since, online); err != nil {
+			slog.Error("cannot count the visit", "err", err)
+		}
+	} else if v.leaving != nil {
+		// back within the grace period: the same visit carries on
+		v.leaving.Stop()
+		v.leaving = nil
+		v.left = time.Time{}
+	}
+	v.sockets++
+	c.visit = v
+}
+
+// a socket went: once it was the last of the visit, the visit ends unless they come back soon
+func (r *Room) departLocked(c *client) {
+	v := c.visit
+	if v == nil {
+		return
+	}
+	c.visit = nil
+	v.sockets--
+	if v.sockets > 0 || r.visits[c.uid] != v {
+		return
+	}
+	v.left = time.Now()
+	uid := c.uid
+	v.leaving = time.AfterFunc(r.grace, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if v.sockets == 0 && r.visits[uid] == v {
+			r.endVisitLocked(uid, v)
+		}
+	})
+}
+
+func (r *Room) endVisitLocked(uid string, v *visit) {
+	delete(r.visits, uid)
+	if v.leaving != nil {
+		v.leaving.Stop()
+	}
+	if v.id == 0 {
+		return
+	}
+	if err := r.store.saveVisit(v); err != nil {
+		slog.Error("cannot record the end of a visit", "err", err)
+	}
+	slog.Info("visit", "uid", uid, "seconds", int(v.left.Sub(v.started).Seconds()),
+		"pages", strings.Join(v.pages, ","), "found", v.found, "messages", v.messages, "device", v.device, "referrer", v.referrer)
 }
 
 // waits until every socket has said goodbye, or ctx ends
@@ -312,6 +411,8 @@ func (r *Room) handle(c *client, data []byte) {
 		Text    any      `json:"text"`
 		Profile *Profile `json:"profile"`
 		Where   string   `json:"where"`
+		Device  string   `json:"device"`
+		From    string   `json:"from"`
 	}
 	if json.Unmarshal(data, &in) != nil {
 		return
@@ -320,7 +421,7 @@ func (r *Room) handle(c *client, data []byte) {
 	case "say":
 		r.say(c, clean(in.Name, maxName), clean(in.Text, maxText))
 	case "me":
-		r.present(c, in.Profile, in.Where)
+		r.present(c, in.Profile, in.Where, in.Device, hostOf(in.From))
 	}
 }
 
@@ -348,10 +449,13 @@ func (r *Room) say(c *client, name, text string) {
 		return
 	}
 	r.broadcastLocked(frame(map[string]any{"type": "msg", "m": m}))
+	if c.visit != nil {
+		c.visit.messages++
+	}
 	slog.Info("say", "id", m.ID, "uid", c.uid, "chars", len([]rune(text)))
 }
 
-func (r *Room) present(c *client, profile *Profile, where string) {
+func (r *Room) present(c *client, profile *Profile, where, device, referrer string) {
 	if profile != nil && !profile.valid() {
 		profile = nil
 	}
@@ -362,6 +466,29 @@ func (r *Room) present(c *client, profile *Profile, where string) {
 	defer r.mu.Unlock()
 	if _, ok := r.clients[c]; !ok {
 		return
+	}
+	if v := c.visit; v != nil {
+		// written as it changes (rarely: a new page, the first device), so the
+		// visit log shows who is here now too
+		before := fmt.Sprint(v.pages, v.found, v.device, v.referrer)
+		if where != "" && !slices.Contains(v.pages, where) {
+			v.pages = append(v.pages, where)
+		}
+		if profile != nil {
+			v.found = max(v.found, profile.Mastery)
+		}
+		if devices[device] {
+			v.device = device
+		}
+		// where they first came from
+		if v.referrer == "" {
+			v.referrer = referrer
+		}
+		if v.id != 0 && fmt.Sprint(v.pages, v.found, v.device, v.referrer) != before {
+			if err := r.store.saveVisit(v); err != nil {
+				slog.Error("cannot record the visit", "err", err)
+			}
+		}
 	}
 	// always kept: the list that goes out is what limits how often it changes
 	c.profile, c.where, c.updated = profile, where, time.Now()
@@ -489,9 +616,21 @@ func (r *Room) stats() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	month := time.Now().AddDate(0, 0, -30)
+	referrers, err := r.store.counts("referrer", month)
+	if err != nil {
+		return nil, err
+	}
+	devices, err := r.store.counts("device", month)
+	if err != nil {
+		return nil, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return map[string]any{"online": r.onlineLocked(), "sockets": len(r.clients), "days": days}, nil
+	return map[string]any{
+		"online": r.onlineLocked(), "sockets": len(r.clients), "days": days,
+		"referrers": referrers, "devices": devices,
+	}, nil
 }
 
 func (r *Room) remove(id int64) (bool, error) {

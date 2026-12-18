@@ -521,8 +521,10 @@ export default function Hero({
     const moved = Math.hypot(hero.x - startX, hero.z - startZ);
     // a jump isn't a walk: no running on the spot, no turning, no footstep
     const jumped = moved > JUMP;
-    // a zero-length frame would make the speed NaN, and the walk cycle with it
-    if (dt > 0) state.speed = MathUtils.damp(state.speed, jumped ? 0 : moved / dt, 12, dt);
+    // a zero-length frame would make the speed NaN, and the walk cycle with it.
+    // Quick both ways, so the legs start and stop with the feet
+    const pace = jumped ? 0 : moved / dt;
+    if (dt > 0) state.speed = MathUtils.damp(state.speed, pace, pace > state.speed ? 30 : 22, dt);
     // a teleport: jump the camera there too
     if (moved > 12) state.snap = true;
     else if (moved > 1e-4 && !jumped) {

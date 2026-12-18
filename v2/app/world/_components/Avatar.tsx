@@ -35,6 +35,8 @@ const CLIPS = {
   jump: 'HumanArmature|Man_Jump',
 };
 type Clip = keyof typeof CLIPS;
+// seconds to blend from one clip into the next
+const FADE = 0.15;
 
 export type AvatarHandle = {
   update: (speed: number, grounded: boolean) => void;
@@ -118,8 +120,8 @@ export const Avatar = forwardRef<AvatarHandle, Props>(function Avatar(
     if (!action) return;
     if (current.current !== clip) {
       const previous = current.current && actions[CLIPS[current.current]];
-      action.reset().fadeIn(0.2).play();
-      previous?.fadeOut(0.2);
+      action.reset().fadeIn(FADE).play();
+      previous?.fadeOut(FADE);
       current.current = clip;
     }
     action.timeScale = speed;
@@ -133,7 +135,9 @@ export const Avatar = forwardRef<AvatarHandle, Props>(function Avatar(
   useImperativeHandle(ref, () => ({
     update: (speed, grounded) => {
       if (!grounded) play('jump', 1.2);
-      else if (speed > 6) play('run', speed / 7.5);
+      // a little either side of the switch, so a speed right on it doesn't
+      // flick between walking and running (each flick restarts the stride)
+      else if (speed > (current.current === 'run' ? 5.6 : 6.4)) play('run', speed / 7.5);
       else if (speed > 0.3) play('walk', Math.min(2.2, speed / 2.6));
       else play('idle', 1);
     },

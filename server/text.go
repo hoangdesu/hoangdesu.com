@@ -65,6 +65,20 @@ func invisible(r rune) bool {
 	return false
 }
 
+// the site a visitor came from, as a bare host name ("www.linkedin.com"), or ""
+func hostOf(raw string) string {
+	host := strings.ToLower(strings.TrimSpace(raw))
+	if len(host) > 64 || !strings.Contains(host, ".") {
+		return ""
+	}
+	for _, r := range host {
+		if !(r == '.' || r == '-' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return ""
+		}
+	}
+	return host
+}
+
 // the random id a browser makes up for itself, or a fresh one
 func uidFrom(raw string) string {
 	var b strings.Builder

@@ -13,9 +13,11 @@ export default {
         foreground: "var(--foreground)",
       },
       keyframes: {
+        // `translate`, not `transform`: it adds to a panel's centring
+        // (-translate-x-1/2 ...) instead of replacing it while it plays
         "panel-in": {
-          from: { opacity: "0", transform: "translateY(24px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
+          from: { opacity: "0", translate: "0 24px" },
+          to: { opacity: "1", translate: "0 0" },
         },
       },
       animation: {

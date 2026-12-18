@@ -64,6 +64,7 @@ func main() {
 	defer store.Close()
 
 	room := newRoom(store, cfg.origins)
+	go prune(store)
 	server := &http.Server{
 		Addr:              cfg.addr,
 		Handler:           routes(room, cfg),
@@ -122,6 +123,13 @@ func routes(room *Room, cfg config) http.Handler {
 	mux.HandleFunc("GET /api/admin/messages", admin(func(http.ResponseWriter, *http.Request) (any, error) {
 		return room.store.history(keepSize)
 	}))
+	mux.HandleFunc("GET /api/admin/visits", admin(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		if err != nil || limit < 1 {
+			limit = 100
+		}
+		return room.store.visits(min(limit, 1000))
+	}))
 	mux.HandleFunc("DELETE /api/admin/messages", admin(func(http.ResponseWriter, *http.Request) (any, error) {
 		return map[string]bool{"cleared": true}, room.clear()
 	}))
@@ -141,6 +149,18 @@ func routes(room *Room, cfg config) http.Handler {
 		mux.Handle("/", staticSite(cfg.static))
 	}
 	return mux
+}
+
+// visits are kept for a year, checked once a day
+func prune(store *Store) {
+	for {
+		if n, err := store.pruneVisits(time.Now().AddDate(-1, 0, 0)); err != nil {
+			slog.Error("cannot prune old visits", "err", err)
+		} else if n > 0 {
+			slog.Info("pruned old visits", "n", n)
+		}
+		time.Sleep(24 * time.Hour)
+	}
 }
 
 func isAdmin(r *http.Request, token string) bool {

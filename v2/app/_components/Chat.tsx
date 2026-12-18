@@ -1,6 +1,14 @@
 'use client';
 
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type Dispatch,
+  type FormEvent,
+  type KeyboardEvent,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { type Lobby, type LobbyStatus, useUnread } from '../_lib/lobby';
 import { telex } from '../_lib/telex';
@@ -12,14 +20,14 @@ const MAX_NAME = 24;
 const DISHES = ['Bánh Mì', 'Phở', 'Bún Chả', 'Cơm Tấm', 'Bánh Xèo', 'Gỏi Cuốn', 'Hủ Tiếu', 'Bánh Bao', 'Chè', 'Xôi', 'Trà Đá', 'Bún Bò'];
 const COLORS = ['#f4b41a', '#ff8fab', '#7bdff2', '#9be564', '#ffd23f', '#c3a6ff', '#ff9f68', '#b2f7ef'];
 
-const STATUS: Record<LobbyStatus, string> = {
+export const STATUS: Record<LobbyStatus, string> = {
   connecting: 'Đang kết nối… connecting',
   open: '',
   retrying: 'Mất kết nối, đang thử lại… reconnecting',
   full: 'Too many tabs open, close one to chat',
 };
 
-const NOTICES: Record<string, string> = {
+export const NOTICES: Record<string, string> = {
   slow: 'Từ từ thôi 🐢 slow down a little',
   same: 'You just said that',
 };
@@ -46,14 +54,14 @@ function store(key: string, value: string) {
 
 const randomName = () => `${DISHES[Math.floor(Math.random() * DISHES.length)]} ${10 + Math.floor(Math.random() * 90)}`;
 
-function colorOf(name: string) {
+export function colorOf(name: string) {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
   return COLORS[hash % COLORS.length];
 }
 
 const pad = (n: number) => (n < 10 ? '0' : '') + n;
-const clock = (at: number) => {
+export const clock = (at: number) => {
   const d = new Date(at);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
@@ -74,6 +82,37 @@ export function track(event: string) {
   (window as Window & { gtag?: (...args: unknown[]) => void }).gtag?.('event', event);
 }
 
+// typing Vietnamese with Telex, the same engine as the headline, on a
+// computer (phones have Vietnamese keyboards of their own)
+export function useTelex(setText: Dispatch<SetStateAction<string>>) {
+  const [vn, setVn] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
+
+  useEffect(() => {
+    setVn(stored('chat-telex', () => '0') === '1');
+    setKeyboard(!!window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  }, []);
+
+  function toggle() {
+    store('chat-telex', vn ? '0' : '1');
+    setVn(!vn);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (!vn || !keyboard || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return;
+    if (e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
+    const el = e.currentTarget;
+    const end = el.value.length;
+    if (el.selectionStart !== end || el.selectionEnd !== end) return;
+    let cut = end;
+    while (cut > 0 && isLetter(el.value[cut - 1])) cut--;
+    e.preventDefault();
+    setText((el.value.slice(0, cut) + telex(el.value.slice(cut), e.key)).slice(0, MAX_TEXT));
+  }
+
+  return { vn, keyboard, toggle, onKeyDown };
+}
+
 type PanelProps = {
   lobby: Lobby;
   name: string;
@@ -90,8 +129,7 @@ type PanelProps = {
 export function ChatPanel({ lobby, name, onName, onClose, onSent, className = '' }: PanelProps) {
   const { status, messages, online, uid, notice } = lobby;
   const [text, setText] = useState('');
-  const [vn, setVn] = useState(false);
-  const [keyboard, setKeyboard] = useState(false);
+  const { vn, keyboard, toggle, onKeyDown } = useTelex(setText);
   const stick = useRef(true);
   const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -99,8 +137,6 @@ export function ChatPanel({ lobby, name, onName, onClose, onSent, className = ''
   const sheet = className.split(' ').includes('sheet');
 
   useEffect(() => {
-    setVn(stored('chat-telex', () => '0') === '1');
-    setKeyboard(!!window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
     // after the panel is painted, or the phone keyboard will not come up
     const id = window.setTimeout(() => input.current?.focus(), 50);
     return () => window.clearTimeout(id);
@@ -140,22 +176,8 @@ export function ChatPanel({ lobby, name, onName, onClose, onSent, className = ''
     onSent?.();
   }
 
-  // typing Vietnamese with Telex, the same engine as the headline
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (!vn || !keyboard || e.ctrlKey || e.metaKey || e.altKey || e.nativeEvent.isComposing) return;
-    if (e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
-    const el = e.currentTarget;
-    const end = el.value.length;
-    if (el.selectionStart !== end || el.selectionEnd !== end) return;
-    let cut = end;
-    while (cut > 0 && isLetter(el.value[cut - 1])) cut--;
-    e.preventDefault();
-    setText((el.value.slice(0, cut) + telex(el.value.slice(cut), e.key)).slice(0, MAX_TEXT));
-  }
-
   function toggleVn() {
-    store('chat-telex', vn ? '0' : '1');
-    setVn(!vn);
+    toggle();
     input.current?.focus();
   }
 

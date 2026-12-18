@@ -21,11 +21,25 @@ import {
   myProfile,
   nameOf,
 } from './_components/people';
-import { STORAGE as SHOP, gearOf, loadShop, rewardOnce } from './_components/shop';
+import { STORAGE as SHOP, forgetShop, gearOf, loadShop, rewardOnce } from './_components/shop';
 import Shrines from './_components/Shrines';
 import { play, unlock } from './_components/sound';
 
 const FOUND = 'jungle-found';
+// a wipe asked for in the menu, done as the page loads again: the game saves
+// the fog and the coins every few seconds and could put them back before then
+const WIPE = 'jungle-wipe';
+
+function wipe() {
+  try {
+    const what = localStorage.getItem(WIPE);
+    if (!what) return;
+    localStorage.removeItem(WIPE);
+    forgetFog();
+    localStorage.removeItem(FOUND);
+    if (what === 'all') forgetShop();
+  } catch {}
+}
 
 // for poking at the scene from the console while developing
 function ExposeScene() {
@@ -69,6 +83,7 @@ export default function JunglePage() {
   const foundRef = useRef<string[]>([]);
 
   useEffect(() => {
+    wipe();
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     setTouch(coarse);
     setDpr(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
@@ -179,12 +194,11 @@ export default function JunglePage() {
     game.camera.locked = !game.camera.locked;
     setLocked(game.camera.locked);
   }, [game]);
-  const onForget = useCallback(() => {
-    forgetFog();
+  const onRestart = useCallback((what: 'explored' | 'all') => {
     try {
-      localStorage.removeItem(FOUND);
+      localStorage.setItem(WIPE, what);
     } catch {}
-    location.reload();
+    window.location.reload();
   }, []);
   const onReady = useCallback(() => setReady(true), []);
 
@@ -256,7 +270,7 @@ export default function JunglePage() {
         onEmote={emote}
         onPing={onPing}
         onLock={onLock}
-        onForget={onForget}
+        onRestart={onRestart}
         onGear={setGear}
       />
     </>

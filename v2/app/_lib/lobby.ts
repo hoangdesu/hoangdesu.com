@@ -61,20 +61,32 @@ export function useLobby(where: Where, profile: LobbyProfile | null = null): Lob
   const [people, setPeople] = useState<Person[]>([]);
   const [notice, setNotice] = useState('');
   const socket = useRef<WebSocket | null>(null);
-  // what to say about ourselves, again after every reconnect
+  // what to say about ourselves, again after every reconnect: where we are,
+  // and for the visit log, on what and from which site (its name only)
+  const about = useRef({ device: '', from: '' });
   const presence = useRef('');
-  presence.current = JSON.stringify({ type: 'me', where, profile });
+  presence.current = JSON.stringify({ where, profile });
+  const me = useCallback(() => JSON.stringify({ type: 'me', ...JSON.parse(presence.current), ...about.current }), []);
 
   // one connection per page, opened after the page has settled
   useEffect(() => {
     if (typeof WebSocket === 'undefined') return;
-    const me = stored('chat-uid', randomId);
-    setUid(me);
+    const id = stored('chat-uid', randomId);
+    setUid(id);
     const base = (SERVER || window.location.origin).replace(/^http/, 'ws');
+    let from = '';
+    try {
+      const referrer = document.referrer && new URL(document.referrer).host;
+      if (referrer && referrer !== window.location.host) from = referrer;
+    } catch {}
+    about.current = { device: window.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'mouse', from };
 
     let ws: WebSocket | null = null;
     let tries = 0;
     let stopped = false;
+    // the server answered once: from then on this tab keeps its seat even
+    // when hidden (in the jungle others still see it walk about)
+    let seated = false;
     let retry = 0;
     let ping = 0;
 
@@ -88,12 +100,13 @@ export function useLobby(where: Where, profile: LobbyProfile | null = null): Lob
       }
       if (msg.type === 'hello') {
         tries = 0;
+        seated = true;
         setReady(true);
         setStatus('open');
         setMessages(Array.isArray(msg.history) ? msg.history : []);
         setOnline(msg.online);
         setPeople(Array.isArray(msg.people) ? msg.people.filter(isPerson) : []);
-        current.send(presence.current);
+        current.send(me());
       } else if (msg.type === 'online') {
         setOnline(msg.n);
       } else if (msg.type === 'people') {
@@ -110,9 +123,9 @@ export function useLobby(where: Where, profile: LobbyProfile | null = null): Lob
     }
 
     function connect() {
-      // a hidden tab waits until it is looked at again
-      if (stopped || ws || document.hidden) return;
-      const current = new WebSocket(`${base}/api/ws?uid=${me}`);
+      // a tab opened in the background waits until it is looked at
+      if (stopped || ws || (document.hidden && !seated)) return;
+      const current = new WebSocket(`${base}/api/ws?uid=${id}`);
       ws = current;
       socket.current = current;
       current.onmessage = (e) => receive(current, e.data);
@@ -134,7 +147,7 @@ export function useLobby(where: Where, profile: LobbyProfile | null = null): Lob
     }
 
     function wake() {
-      if (document.hidden || ws) return;
+      if ((document.hidden && !seated) || ws) return;
       window.clearTimeout(retry);
       connect();
     }
@@ -151,14 +164,14 @@ export function useLobby(where: Where, profile: LobbyProfile | null = null): Lob
       window.removeEventListener('online', wake);
       ws?.close();
     };
-  }, []);
+  }, [me]);
 
   // the profile changed (gear bought, a place found): tell everyone
   const said = presence.current;
   useEffect(() => {
     const ws = socket.current;
-    if (ws?.readyState === 1) ws.send(said);
-  }, [said]);
+    if (ws?.readyState === 1) ws.send(me());
+  }, [said, me]);
 
   useEffect(() => {
     if (!notice) return;

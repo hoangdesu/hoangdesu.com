@@ -36,9 +36,14 @@ from the server (`app/_lib/lobby.ts`).
 - **Hold Tab** (or tap 👥) for everyone online, like a MOBA's scoreboard:
   where they are, how many places they found, the gear they wear, and 👁 on
   the ones you are connected to directly.
-- **Enter** (or tap 💬) to chat; Enter again sends and hands the keys back to
-  the game. On a phone the chat, the players list and the places fill the
-  screen, upright or on its side.
+- **The chat** sits in the bottom-left corner on a computer, like a MOBA's:
+  new messages float there for ten seconds, Enter opens it to type (and shows
+  the whole log), Enter again sends and hands the keys back to the game. On a
+  phone it is behind 💬 and fills the screen, as do the players list and the
+  places, upright or on its side.
+- **Start over** in the menu wipes places, fog, coins and items. It happens as
+  the page loads again, since the game saves the fog and coins every few
+  seconds and could put them back before the reload.
 
 ## Vietnamese touches on the classic page
 

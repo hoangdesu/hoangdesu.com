@@ -14,12 +14,18 @@ import type { Peer } from './net';
 import { TP_TIME } from './skills';
 
 const DELAY = 160;
+// an update running late: the legs keep going this long, rather than stop and start
+const HOLD = 150;
+// updates go out every 100 ms while moving (net.ts), so someone who set off
+// after standing still (last update: a heartbeat up to a second old) did so
+// at most this long before the first new one
+const SET_OFF = 150;
 // we only hear that they're channelling, not how far along: time it ourselves
 const RECALL_TIME = 3500;
 
 function Other({ id, game, name, shirt, gear, mastery }: Peer & { game: Game }) {
   const character = useRef<CharacterHandle>(null);
-  const state = useMemo(() => ({ facing: 0, speed: 0, ready: false, channel: 0 }), []);
+  const state = useMemo(() => ({ facing: 0, speed: 0, channel: 0 }), []);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -31,24 +37,34 @@ function Other({ id, game, name, shirt, gear, mastery }: Peer & { game: Game }) 
     const [a, b] = snaps;
     let x = a.x;
     let z = a.z;
+    // how fast and which way, from the updates themselves rather than from
+    // frame to frame, so one arriving a little late doesn't stall the legs
+    let pace = 0;
+    let heading: number | null = null;
     if (b && t > a.t) {
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      const from = Math.max(a.t, b.t - SET_OFF);
+      const span = b.t - from;
       // a jump this big is a recall or a fresh join: don't glide across the map
-      const k = Math.hypot(b.x - a.x, b.z - a.z) > 12 ? 1 : MathUtils.clamp((t - a.t) / (b.t - a.t), 0, 1);
-      x = a.x + (b.x - a.x) * k;
-      z = a.z + (b.z - a.z) * k;
+      const jump = d > 12 || span <= 0;
+      const k = jump ? 1 : MathUtils.clamp((t - from) / span, 0, 1);
+      x = a.x + dx * k;
+      z = a.z + dz * k;
+      if (!jump && t > from && t < b.t + HOLD) {
+        pace = d / (span / 1000);
+        if (d > 0.05) heading = Math.atan2(dx, dz);
+      }
     }
-    const moved = state.ready ? Math.hypot(x - remote.x, z - remote.z) : 0;
-    if (moved > 1e-3 && moved < 3) {
-      const target = Math.atan2(x - remote.x, z - remote.z);
+    if (heading !== null) {
       const turn = Math.atan2(
-        Math.sin(target - state.facing),
-        Math.cos(target - state.facing),
+        Math.sin(heading - state.facing),
+        Math.cos(heading - state.facing),
       );
       state.facing += turn * (1 - Math.exp(-dt * 14));
     }
-    if (dt > 0)
-      state.speed = MathUtils.damp(state.speed, moved < 3 ? moved / dt : 0, 8, dt);
-    state.ready = true;
+    if (dt > 0) state.speed = MathUtils.damp(state.speed, pace, 15, dt);
     remote.x = x;
     remote.z = z;
     const latest = snaps[snaps.length - 1];

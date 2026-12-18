@@ -233,15 +233,17 @@ export function useNet(game: Game, me: Profile | null) {
       };
 
       // stream our position: often while moving, a heartbeat while still
-      let last = { x: NaN, z: NaN, recall: 0, t: 0 };
+      let last = { x: NaN, z: NaN, recall: 0, t: 0, moving: false };
       const timer = setInterval(() => {
         const { hero } = game;
         const now = performance.now();
         const recall = hero.teleport ? 2 : hero.recall >= 0 ? 1 : 0;
         const moved =
           Math.abs(hero.x - last.x) > 0.02 || Math.abs(hero.z - last.z) > 0.02;
-        if (moved || recall !== last.recall || now - last.t > HEARTBEAT) {
-          last = { x: hero.x, z: hero.z, recall, t: now };
+        // one more the moment you come to rest: others see you stop right away
+        const stopped = !moved && last.moving;
+        if (moved || stopped || recall !== last.recall || now - last.t > HEARTBEAT) {
+          last = { x: hero.x, z: hero.z, recall, t: now, moving: moved };
           void position
             .send([
               Math.round(hero.x * 100) / 100,

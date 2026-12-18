@@ -48,3 +48,18 @@ func TestUIDFrom(t *testing.T) {
 		t.Errorf("fresh id = %q", got)
 	}
 }
+
+func TestHostOf(t *testing.T) {
+	for raw, want := range map[string]string{
+		"www.LinkedIn.com": "www.linkedin.com",
+		"github.com":       "github.com",
+		"localhost":        "",
+		"<script>.com":     "",
+		"a b.com":          "",
+		"":                 "",
+	} {
+		if got := hostOf(raw); got != want {
+			t.Errorf("hostOf(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

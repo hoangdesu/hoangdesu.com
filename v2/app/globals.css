@@ -1010,26 +1010,13 @@ h3:hover {
     color: #ffc;
 }
 
-/* in the jungle: its colours, in the right-hand column above the minimap */
+/* in the jungle: its colours (computers chat in the corner, GameChat.tsx) */
 .chat-panel.game {
-    right: 12px;
-    bottom: 244px;
-    z-index: 40;
-    height: min(420px, calc(100vh - 320px));
     border-color: rgba(242, 193, 78, 0.2);
     background-color: rgba(13, 33, 27, 0.94);
     color: #f4ecd8;
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
-}
-
-/* a short window has no room above the minimap: beside it instead */
-@media (max-height: 600px) {
-    .chat-panel.game {
-        bottom: 12px;
-        right: 236px;
-        height: min(420px, calc(100vh - 80px));
-    }
 }
 
 .game .chat-close,

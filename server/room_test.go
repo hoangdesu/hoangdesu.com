@@ -455,3 +455,110 @@ func TestStaticSite(t *testing.T) {
 		t.Fatal("test setup")
 	}
 }
+
+// polls the newest visits until `ok` holds
+func (h *harness) visitsUntil(ok func([]Visit) bool) []Visit {
+	h.t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		list, err := h.room.store.visits(10)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		if ok(list) || time.Now().After(deadline) {
+			return list
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestVisits(t *testing.T) {
+	h := newHarness(t, config{adminToken: "secret"})
+	h.room.grace = 100 * time.Millisecond
+
+	// two tabs, one visit
+	a, _ := h.join("alice")
+	tab, _ := h.join("alice")
+	a.send(map[string]any{"type": "me", "where": "jungle", "device": "touch", "from": "www.LinkedIn.com",
+		"profile": map[string]int{"animal": 1, "tag": 20, "shirt": 0, "gear": 0, "mastery": 3}})
+	a.send(map[string]any{"type": "say", "text": "hi"})
+	a.next("msg")
+	tab.send(map[string]any{"type": "me", "where": "archive", "device": "fridge", "from": "<script>"})
+	tab.send("ping")
+	tab.next("pong")
+	// what is known is written while they are still here
+	if list := h.visitsUntil(func(l []Visit) bool { return len(l) == 1 && l[0].Device != "" }); len(list) != 1 ||
+		list[0].Ended != nil || list[0].Device != "touch" || !strings.Contains(list[0].Pages, "archive") {
+		t.Fatalf("while here: %+v", list)
+	}
+	a.conn.Close(websocket.StatusNormalClosure, "")
+	tab.conn.Close(websocket.StatusNormalClosure, "")
+
+	list := h.visitsUntil(func(l []Visit) bool { return len(l) == 1 && l[0].Ended != nil })
+	if len(list) != 1 || list[0].Ended == nil {
+		t.Fatalf("visit never ended: %+v", list)
+	}
+	v := list[0]
+	if v.UID != "alice" || v.Found != 3 || v.Messages != 1 || v.Device != "touch" || v.Referrer != "www.linkedin.com" ||
+		!strings.Contains(v.Pages, "jungle") || !strings.Contains(v.Pages, "archive") || v.Seconds == nil || *v.Seconds < 0 {
+		t.Fatalf("visit = %+v", v)
+	}
+
+	// back within the grace period: still the same visit
+	b, _ := h.join("bob")
+	b.conn.Close(websocket.StatusNormalClosure, "")
+	time.Sleep(30 * time.Millisecond)
+	again, _ := h.join("bob")
+	time.Sleep(200 * time.Millisecond)
+	if list := h.visitsUntil(func([]Visit) bool { return true }); len(list) != 2 || list[0].UID != "bob" || list[0].Ended != nil {
+		t.Fatalf("a quick reconnect split the visit: %+v", list)
+	}
+	again.conn.Close(websocket.StatusNormalClosure, "")
+	h.visitsUntil(func(l []Visit) bool { return l[0].Ended != nil })
+
+	req, _ := http.NewRequest("GET", h.server.URL+"/api/admin/visits?limit=5", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []Visit
+	json.NewDecoder(resp.Body).Decode(&got)
+	resp.Body.Close()
+	if len(got) != 2 || got[1].UID != "alice" {
+		t.Fatalf("admin visits = %+v", got)
+	}
+
+	stats, err := h.room.stats()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := stats.(map[string]any)
+	days := s["days"].([]Day)
+	if len(days) != 1 || days[0].Visits != 2 || days[0].People != 2 {
+		t.Fatalf("days = %+v", days)
+	}
+	if refs := s["referrers"].([]Count); len(refs) != 1 || refs[0] != (Count{"www.linkedin.com", 1}) {
+		t.Fatalf("referrers = %+v", refs)
+	}
+}
+
+func TestShutdownEndsVisits(t *testing.T) {
+	h := newHarness(t, config{})
+	h.join("carol")
+	h.room.close()
+	if list := h.visitsUntil(func(l []Visit) bool { return len(l) == 1 && l[0].Ended != nil }); list[0].Ended == nil {
+		t.Fatalf("open visit after shutdown: %+v", list)
+	}
+}
+
+func TestPruneVisits(t *testing.T) {
+	h := newHarness(t, config{})
+	if _, err := h.room.store.startVisit("old", time.Now().AddDate(-2, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	h.join("new")
+	if n, err := h.room.store.pruneVisits(time.Now().AddDate(-1, 0, 0)); err != nil || n != 1 {
+		t.Fatalf("pruned %d (%v)", n, err)
+	}
+}

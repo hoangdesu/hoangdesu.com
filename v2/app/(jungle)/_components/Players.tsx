@@ -2,8 +2,9 @@
 
 // Hold Tab (or tap 👥) for everyone online, like a MOBA's scoreboard: who is
 // in the jungle or on the classic page, how much they found and what they
-// wear. The list comes from the server, so it has everyone; without a server
-// it falls back to the explorers this browser is connected to directly.
+// wear. The list comes from the server, plus any explorer this browser is
+// connected to directly that the server has no seat for (its tab lost the
+// line, or the server is down), so it never shows fewer than walk about.
 
 import type { Lobby } from '../../_lib/lobby';
 import { PLACES } from './level';
@@ -45,10 +46,25 @@ function ago(since: number) {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-export default function Players({ lobby, peers, status, me, mastery, gear, held, onClose }: Props) {
+type Who = Pick<Props, 'lobby' | 'peers' | 'me' | 'mastery' | 'gear'>;
+
+const tag = (row: { name: string; shirt: string }) => `${row.name}|${row.shirt}`;
+
+// everyone online, you first; the HUD counts them for its 👥 button too
+export function rowsOf({ lobby, peers, me, mastery, gear }: Who): Row[] {
   const fromServer = lobby.ready && lobby.status === 'open';
-  const live = new Set(peers.map((p) => `${p.name}|${p.shirt}`));
+  const live = new Set(peers.map(tag));
   const mine: Row = { key: 'me', name: me.name, shirt: me.shirt, you: true, where: 'jungle', mastery, gear, live: false };
+  const direct = (peer: Peer): Row => ({
+    key: peer.id,
+    name: peer.name,
+    shirt: peer.shirt,
+    you: false,
+    where: 'jungle',
+    mastery: peer.mastery,
+    gear: peer.gear,
+    live: true,
+  });
 
   let rows: Row[];
   if (fromServer) {
@@ -70,22 +86,22 @@ export default function Players({ lobby, peers, status, me, mastery, gear, held,
       };
     });
     if (!rows.some((row) => row.you)) rows.unshift(mine);
+    // walking about with you, but without a seat on the server: still here
+    const listed = new Set(rows.map(tag));
+    for (const peer of peers) {
+      if (listed.has(tag(peer))) continue;
+      listed.add(tag(peer));
+      rows.push(direct(peer));
+    }
   } else {
-    rows = [
-      mine,
-      ...peers.map((peer) => ({
-        key: peer.id,
-        name: peer.name,
-        shirt: peer.shirt,
-        you: false,
-        where: 'jungle',
-        mastery: peer.mastery,
-        gear: peer.gear,
-        live: true,
-      })),
-    ];
+    rows = [mine, ...peers.map(direct)];
   }
-  rows.sort((a, b) => Number(b.you) - Number(a.you));
+  return rows.sort((a, b) => Number(b.you) - Number(a.you));
+}
+
+export default function Players({ lobby, peers, status, me, mastery, gear, held, onClose }: Props) {
+  const fromServer = lobby.ready && lobby.status === 'open';
+  const rows = rowsOf({ lobby, peers, me, mastery, gear });
 
   const p2p =
     status === 'online'
