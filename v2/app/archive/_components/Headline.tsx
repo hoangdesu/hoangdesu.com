@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { telex } from '../_lib/telex';
+import { telex } from '../../_lib/telex';
 
 type Key = { key: string; magic: boolean };
 type Frame = { text: string; pending: string; keys: Key[] };

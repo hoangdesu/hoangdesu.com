@@ -3,12 +3,16 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
+import { ChatPanel } from '../../_components/Chat';
+import { type Lobby, useUnread } from '../../_lib/lobby';
 import Credits from '../../world/_components/Credits';
-import { type Section, resumeHref, sectionById } from '../content';
+import { resumeHref, sectionById } from '../content';
 import { EMOTES, EMOTE_NAMES, type Game } from './game';
 import { PLACES } from './level';
 import Minimap from './Minimap';
 import type { NetStatus, Peer } from './net';
+import PlaceOverlay from './PlaceOverlay';
+import Players from './Players';
 import {
   ITEMS,
   REWARDS,
@@ -43,6 +47,10 @@ type Props = {
   status: NetStatus;
   locked: boolean;
   me: { name: string; shirt: string };
+  // the gear you show, for the players list
+  gear: number;
+  // the chat and who is online, from the server
+  lobby: Lobby;
   toasts: Toast[];
   onStart: () => void;
   onRead: (id: string | null) => void;
@@ -90,6 +98,7 @@ export default function Hud(props: Props) {
                 <li>💨🔥🍃🧭 skills · ✨ flash · 🌀 teleport, round the big button</li>
                 <li>🐢 🥁 Two legends wait in the river pits: tap them</li>
                 <li>🏠 Recall · 📍 ping · 😀 emotes · 🏪 shop under the minimap · 🤏 pinch to zoom</li>
+                <li>👥 who is online · 💬 chat, at the top right</li>
                 <li>🪙 Earn coins by exploring, spend them at the market stall at home</li>
               </>
             ) : (
@@ -120,6 +129,10 @@ export default function Hud(props: Props) {
                   <span className={kbd}>Ctrl</span>+<span className={kbd}>1</span>–<span className={kbd}>6</span>{' '}
                   emotes (6: mastery)
                 </li>
+                <li>
+                  Hold <span className={kbd}>Tab</span> who is online ·{' '}
+                  <span className={kbd}>Enter</span> chat
+                </li>
                 <li>🗺️ Right-click the minimap to travel · 🪙 coins come from exploring</li>
                 <li>🐢 🥁 Two legends wait in the river pits: click them</li>
               </>
@@ -140,8 +153,8 @@ export default function Hud(props: Props) {
             <Link href='/world2' className='underline'>
               Sài Gòn
             </Link>
-            <Link href='/' className='underline'>
-              Plain 2D site
+            <Link href='/archive' className='underline'>
+              Classic site
             </Link>
           </p>
           <Credits className='mt-2 text-[11px] font-normal opacity-70' />
@@ -161,6 +174,8 @@ function Playing({
   status,
   locked,
   me,
+  gear,
+  lobby,
   toasts,
   onRead,
   onOpen,
@@ -173,11 +188,16 @@ function Playing({
   const [log, setLog] = useState(!touch);
   const [menu, setMenu] = useState(false);
   const [shop, setShop] = useState(false);
-  const [crowd, setCrowd] = useState(false);
+  const [players, setPlayers] = useState(false);
+  const [chat, setChat] = useState(false);
+  // the players list is up while Tab is held, like a MOBA's scoreboard
+  const holding = useRef(false);
   const [armed, setArmed] = useState(false);
   const [picking, setPicking] = useState(false);
   const [muted, setMute] = useState(isMuted);
   const section = reading ? sectionById(reading) : undefined;
+  const unread = useUnread(lobby, chat);
+  const online = lobby.ready ? Math.max(lobby.online, 1) : peers.length + 1;
 
   // mirror the flags the scene changes: ping armed, choosing a teleport
   useEffect(() => {
@@ -188,6 +208,13 @@ function Playing({
     return () => clearInterval(timer);
   }, [game]);
   useEffect(() => onMuted(setMute), []);
+  // a place fills the screen: the explorer stops and waits until it is closed
+  // (it may have been opened from the log mid-walk)
+  useEffect(() => {
+    game.paused = !!section;
+    if (section) game.stop();
+    return () => void (game.paused = false);
+  }, [game, section]);
   useEffect(() => {
     game.openShop = (toggle = false) => setShop((open) => (toggle ? !open : true));
     return () => void (game.openShop = () => {});
@@ -204,14 +231,57 @@ function Playing({
       setPicking(false);
       setArmed(false);
     } else if (menu) setMenu(false);
+    else if (players) setPlayers(false);
     else if (shop) setShop(false);
     else if (reading) onRead(null);
+    else if (chat) setChat(false);
   };
+  // something that takes the keyboard is open: Tab and Enter are its own
+  const modal = useRef(false);
+  modal.current = menu || shop || !!section;
   useEffect(() => {
     const down = (e: KeyboardEvent) => e.code === 'Escape' && close.current();
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
   }, []);
+
+  // hold Tab for the players list, Enter to chat (and Enter again after a
+  // message is sent, which hands the keys back to the game)
+  useEffect(() => {
+    if (touch) return;
+    const release = () => {
+      if (!holding.current) return;
+      holding.current = false;
+      setPlayers(false);
+    };
+    // someone moving through the buttons with the keyboard keeps Tab and Enter
+    const navigating = (target: EventTarget | null) =>
+      target instanceof HTMLElement && target !== document.body && target.matches(':focus-visible');
+    const down = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey || modal.current) return;
+      if (navigating(e.target)) return;
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        if (e.repeat) return;
+        holding.current = true;
+        setPlayers(true);
+      } else if (e.code === 'Enter' && lobby.ready) {
+        e.preventDefault();
+        setChat(true);
+        document.querySelector<HTMLInputElement>('.chat-input')?.focus();
+      }
+    };
+    const up = (e: KeyboardEvent) => e.code === 'Tab' && release();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    // switching windows with Tab held would leave it stuck open
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', release);
+    };
+  }, [touch, lobby.ready]);
 
   const ping = (x: number, z: number) => onPing(x, z);
   const arm = () => {
@@ -220,7 +290,8 @@ function Playing({
   };
 
   const explored = (
-    <div className={`${glass} pointer-events-auto max-w-[62vw] rounded-2xl px-4 py-2 sm:max-w-xs`}>
+    // on a phone it shares the top row with the minimap column (about 11rem)
+    <div className={`${glass} pointer-events-auto max-w-[min(62vw,calc(100vw-11rem))] rounded-2xl px-4 py-2 sm:max-w-xs`}>
       <button
         type='button'
         onClick={() => setLog((l) => !l)}
@@ -285,26 +356,51 @@ function Playing({
           explored
         )}
 
-        <div className='pointer-events-auto flex flex-col items-end gap-2'>
-          <div className='flex gap-2'>
+        <div className='pointer-events-auto flex min-w-0 flex-col items-end gap-2'>
+          <div className='flex shrink-0 gap-2 whitespace-nowrap'>
             <button
               type='button'
-              onClick={() => setCrowd((c) => !c)}
+              onClick={() => {
+                holding.current = false;
+                setPlayers((open) => !open);
+              }}
+              aria-label={`${online} online: show who`}
+              title='Who is online (hold Tab)'
               className={`${glass} rounded-2xl px-3 py-2 text-sm active:scale-95`}
             >
               <span
                 className={`mr-1.5 inline-block h-2 w-2 rounded-full ${status === 'online' ? 'bg-[#7dffb2]' : status === 'connecting' ? 'animate-pulse bg-[#f2c14e]' : 'bg-white/40'}`}
               />
-              {peers.length + 1} 🧭
+              {online} 👥
             </button>
-            <button
-              type='button'
-              onClick={() => setMuted(!muted)}
-              aria-label={muted ? 'Sound on' : 'Mute'}
-              className={`${glass} rounded-2xl px-3 py-2 text-sm active:scale-95`}
-            >
-              {muted ? '🔇' : '🔊'}
-            </button>
+            {lobby.ready && (
+              <button
+                type='button'
+                onClick={() => setChat((open) => !open)}
+                aria-label={unread ? `Chat, ${unread} new` : 'Chat'}
+                aria-expanded={chat}
+                aria-controls='chat-panel'
+                title={touch ? 'Chat' : 'Chat (Enter)'}
+                className={`${glass} relative rounded-2xl px-3 py-2 text-sm active:scale-95 ${chat ? 'ring-2 ring-[#f2c14e]' : ''}`}
+              >
+                💬
+                {unread > 0 && (
+                  <span className='absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-[#b3001b] px-1 text-center text-[11px] leading-[18px] text-[#ffd23f]'>
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                )}
+              </button>
+            )}
+            {!touch && (
+              <button
+                type='button'
+                onClick={() => setMuted(!muted)}
+                aria-label={muted ? 'Sound on' : 'Mute'}
+                className={`${glass} rounded-2xl px-3 py-2 text-sm active:scale-95`}
+              >
+                {muted ? '🔇' : '🔊'}
+              </button>
+            )}
             <button
               type='button'
               onClick={() => setMenu(true)}
@@ -315,36 +411,6 @@ function Playing({
             </button>
           </div>
           {touch && explored}
-          {crowd && (
-            <div className={`${glass} w-56 rounded-2xl p-3 text-sm`}>
-              <p className='text-[11px] font-normal uppercase tracking-[0.2em] text-[#f2c14e]'>
-                In the jungle now
-              </p>
-              <ul className='mt-2 space-y-1'>
-                <li className='flex items-center gap-2'>
-                  <span className='h-2.5 w-2.5 rounded-full' style={{ background: me.shirt }} />
-                  {me.name} <span className='text-xs font-normal opacity-60'>you</span>
-                </li>
-                {peers.map((peer) => (
-                  <li key={peer.id} className='flex items-center gap-2'>
-                    <span className='h-2.5 w-2.5 rounded-full' style={{ background: peer.shirt }} />
-                    {peer.name}
-                  </li>
-                ))}
-              </ul>
-              <p className='mt-2 text-[11px] font-normal opacity-60'>
-                {status === 'online'
-                  ? peers.length
-                    ? 'Wave with the emote buttons!'
-                    : 'Nobody else right now. Share the link with a friend.'
-                  : status === 'connecting'
-                    ? 'Looking for other explorers…'
-                    : status === 'insecure'
-                      ? 'Multiplayer needs an https page (or localhost), exploring solo.'
-                      : 'Multiplayer is unavailable, exploring solo.'}
-              </p>
-            </div>
-          )}
         </div>
       </header>
 
@@ -410,7 +476,33 @@ function Playing({
 
       {shop && <ShopPanel game={game} touch={touch} onClose={() => setShop(false)} onGear={onGear} />}
 
-      {section && <SectionPanel section={section} touch={touch} onClose={() => onRead(null)} />}
+      {chat && (
+        <ChatPanel
+          lobby={lobby}
+          name={me.name}
+          className={touch ? 'game sheet' : 'game'}
+          onClose={() => setChat(false)}
+          onSent={touch ? undefined : () => document.querySelector<HTMLInputElement>('.chat-input')?.blur()}
+        />
+      )}
+
+      {players && (
+        <Players
+          lobby={lobby}
+          peers={peers}
+          status={status}
+          me={me}
+          mastery={found.length}
+          gear={gear}
+          held={holding.current}
+          onClose={() => {
+            holding.current = false;
+            setPlayers(false);
+          }}
+        />
+      )}
+
+      {section && <PlaceOverlay section={section} found={found} onRead={onRead} />}
 
       {menu && (
         <div className='fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center' onClick={() => setMenu(false)}>
@@ -423,7 +515,16 @@ function Playing({
               <a href={resumeHref} target='_blank' className='rounded-xl bg-white/10 px-4 py-3'>📄 Resume</a>
               <Link href='/world' className='rounded-xl bg-white/10 px-4 py-3'>🏮 Hội An by night</Link>
               <Link href='/world2' className='rounded-xl bg-white/10 px-4 py-3'>🛵 Sài Gòn at golden hour</Link>
-              <Link href='/' className='rounded-xl bg-white/10 px-4 py-3'>📃 Plain 2D site</Link>
+              <Link href='/archive' className='rounded-xl bg-white/10 px-4 py-3'>📃 The classic site</Link>
+              {touch && (
+                <button
+                  type='button'
+                  onClick={() => setMuted(!muted)}
+                  className='rounded-xl bg-white/10 px-4 py-3 text-left'
+                >
+                  {muted ? '🔇 Sound is off · turn it on' : '🔊 Sound is on · mute'}
+                </button>
+              )}
               <button
                 type='button'
                 onClick={() => {
@@ -436,10 +537,13 @@ function Playing({
               </button>
             </div>
             <p className='mt-4 text-[11px] font-normal opacity-60'>
-              Multiplayer connects browsers directly (WebRTC via public Nostr
-              relays), so other explorers can see your IP address. Positions,
-              emotes, pings, effects, the gear you show and how many places
-              you found are all that is shared.
+              Walking around together connects browsers directly (WebRTC via
+              public Nostr relays), so other explorers can see your IP address.
+              Positions, emotes, pings, effects, the gear you show and how many
+              places you found are all that is shared that way. The chat and
+              the list of who is online go through this site&rsquo;s server,
+              which keeps the last messages under a random id, not your
+              address (the web server&rsquo;s logs see it, as on any site).
             </p>
             <Credits className='mt-2 text-[11px] font-normal opacity-70' />
           </div>
@@ -823,87 +927,5 @@ function RecallBar({ game }: { game: Game }) {
         <span ref={label} className='absolute inset-0 text-center text-[10px] leading-4' />
       </div>
     </div>
-  );
-}
-
-// a bottom sheet on phones held upright; on its side it goes on the right,
-// over the buttons, so the joystick stays free to walk away (which closes it)
-const PANEL = {
-  touch:
-    'max-h-[50vh] rounded-t-3xl landscape:bottom-3 landscape:left-auto landscape:right-3 landscape:top-3 landscape:max-h-none landscape:w-[min(400px,48vw)] landscape:rounded-3xl',
-  desktop:
-    'max-h-[55vh] rounded-t-3xl md:bottom-[15.5rem] md:left-auto md:right-4 md:top-20 md:max-h-none md:w-[400px] md:rounded-3xl md:p-7',
-};
-
-function SectionPanel({
-  section,
-  touch,
-  onClose,
-}: {
-  section: Section;
-  touch: boolean;
-  onClose: () => void;
-}) {
-  const place = PLACES.find((p) => p.id === section.id);
-  return (
-    <aside
-      key={section.id}
-      className={`fixed inset-x-0 bottom-0 z-40 animate-panel-in overflow-y-auto border border-[#f2c14e]/20 bg-[#0d211b]/90 p-6 text-[#f4ecd8] shadow-2xl backdrop-blur-md ${touch ? PANEL.touch : PANEL.desktop}`}
-    >
-      <div className='flex items-start justify-between gap-4'>
-        <div>
-          <p className='text-xs font-normal uppercase tracking-[0.25em] text-[#f2c14e]'>
-            {place?.emoji} {place?.name} · {place?.en}
-          </p>
-          <h2 className='mt-1 text-3xl'>{section.en}</h2>
-          <p className='mt-2 text-sm font-normal text-[#b9e4c9]'>{section.tagline}</p>
-        </div>
-        <button
-          type='button'
-          onClick={onClose}
-          aria-label='Close'
-          className='rounded-full border border-white/20 px-3 py-1 text-sm transition hover:bg-[#f2c14e] hover:text-[#2a1d05]'
-        >
-          ✕
-        </button>
-      </div>
-
-      {section.draft && (
-        <p className='mt-5 rounded-xl border border-dashed border-[#f2c14e]/50 px-4 py-2 text-xs font-normal text-[#f2c14e]'>
-          Draft: this place still needs real content
-        </p>
-      )}
-
-      <div className='mt-6 space-y-6'>
-        {section.entries.map((entry) => (
-          <section key={entry.title}>
-            <h4 className='text-lg'>{entry.title}</h4>
-            {entry.meta && <p className='text-sm font-normal opacity-70'>{entry.meta}</p>}
-            {entry.points && (
-              <ul className='mt-2 list-disc space-y-1 pl-5 text-sm font-normal leading-relaxed opacity-90'>
-                {entry.points.map((point) => (
-                  <li key={point}>{point}</li>
-                ))}
-              </ul>
-            )}
-            {entry.links && (
-              <div className='mt-3 flex flex-wrap gap-2'>
-                {entry.links.map(({ label, href }) => (
-                  <a
-                    key={href}
-                    href={href}
-                    target='_blank'
-                    rel='noreferrer'
-                    className='rounded-full bg-[#2f8f5b] px-4 py-1.5 text-sm transition hover:bg-[#f2c14e] hover:text-[#2a1d05]'
-                  >
-                    {label}
-                  </a>
-                ))}
-              </div>
-            )}
-          </section>
-        ))}
-      </div>
-    </aside>
   );
 }

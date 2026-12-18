@@ -117,8 +117,6 @@ export type Game = {
     peek: Point | null;
     // the visible ground, for the minimap's view box
     view: Point[];
-    // look this far off the target, so an open panel doesn't hide you
-    shift: Point;
   };
   marker: { x: number; z: number; t: number } | null;
   // the building under the cursor
@@ -132,6 +130,8 @@ export type Game = {
   fx: Fx[];
   // the sections found so far, for the compass
   found: string[];
+  // a place fills the screen: no walking, skills or hotkeys until it closes
+  paused: boolean;
   // choosing where to teleport, and what is under the cursor if it will do
   picking: boolean;
   aim: Target | null;
@@ -187,7 +187,6 @@ export function createGame(): Game {
       zoom: 1,
       peek: null,
       view: [],
-      shift: { x: 0, z: 0 },
     },
     marker: null,
     hover: null,
@@ -196,6 +195,7 @@ export function createGame(): Game {
     cooldowns: {},
     fx: [],
     found: [],
+    paused: false,
     picking: false,
     aim: null,
     shop: { coins: 0, bag: [], paid: [] },

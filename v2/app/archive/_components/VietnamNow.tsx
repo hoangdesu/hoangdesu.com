@@ -12,7 +12,7 @@ import {
   yearAnimal,
   yearAnimalEn,
   yearName,
-} from '../_lib/lunar';
+} from '../../_lib/lunar';
 
 const pad = (n: number) => `${n}`.padStart(2, '0');
 

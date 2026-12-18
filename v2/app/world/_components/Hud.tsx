@@ -86,7 +86,7 @@ export default function Hud({
             {ready ? 'Bắt đầu · Start' : 'Lighting the lanterns…'}
           </button>
           <p className='mt-4 text-xs font-normal'>
-            <Link href='/' className='underline opacity-70 hover:opacity-100'>
+            <Link href='/archive' className='underline opacity-70 hover:opacity-100'>
               Prefer the plain 2D site?
             </Link>
           </p>

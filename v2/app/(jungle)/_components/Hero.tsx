@@ -123,7 +123,6 @@ export default function Hero({
       reorder: 0,
       centre: false,
       snap: true,
-      shift: { x: 0, z: 0 },
       stride: 0,
       stopRecall: null as (() => void) | null,
       recallStart: 0,
@@ -288,7 +287,7 @@ export default function Hero({
       state.held = true;
     };
     const down = (e: PointerEvent) => {
-      if (!enabled) return;
+      if (!enabled || game.paused) return;
       if (e.pointerType === 'mouse') {
         if (e.button !== 0 && e.button !== 2) return;
         command(e);
@@ -398,7 +397,7 @@ export default function Hero({
     if (!enabled || touch) return;
     const down = (e: KeyboardEvent) => {
       if (e.repeat && e.code !== 'Space') return;
-      if (e.target instanceof HTMLInputElement) return;
+      if (e.target instanceof HTMLInputElement || game.paused) return;
       const digit = /^Digit([1-9])$/.exec(e.code);
       if (digit) {
         const n = Number(digit[1]) - 1;
@@ -459,7 +458,7 @@ export default function Hero({
     const now = performance.now();
 
     // keep walking towards the cursor while the button is held
-    if (state.held && enabled) {
+    if (state.held && enabled && !game.paused) {
       state.reorder -= dt;
       if (state.reorder <= 0 && state.mouse.inside) {
         state.reorder = 0.12;
@@ -477,7 +476,7 @@ export default function Hero({
     if (step(game, dt, now)) budget = 0;
 
     // or the joystick: steer directly, sliding along walls
-    const stick = enabled && !hero.dash ? game.stick : null;
+    const stick = enabled && !hero.dash && !game.paused ? game.stick : null;
     if (stick) {
       interrupt(game);
       hero.path = [];
@@ -654,17 +653,12 @@ export default function Hero({
     const portrait = frame.size.width < frame.size.height;
     // phones on their side sit close in, like a mobile MOBA
     const distance = (portrait ? 72 : touch ? 30 : 50) * cam.zoom;
-    const { shift } = state;
-    shift.x = MathUtils.damp(shift.x, cam.shift.x * cam.zoom, 6, dt);
-    shift.z = MathUtils.damp(shift.z, cam.shift.z * cam.zoom, 6, dt);
-    const lookX = cam.x + shift.x;
-    const lookZ = cam.z + shift.z;
     camera.position.set(
-      lookX,
+      cam.x,
       Math.sin(PITCH) * distance,
-      lookZ + Math.cos(PITCH) * distance,
+      cam.z + Math.cos(PITCH) * distance,
     );
-    camera.lookAt(lookX, 0, lookZ);
+    camera.lookAt(cam.x, 0, cam.z);
     camera.updateMatrixWorld();
 
     // the ground the camera sees, for the minimap

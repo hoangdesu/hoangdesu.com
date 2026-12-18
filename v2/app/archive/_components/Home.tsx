@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 
-import { type Season, seasonOf, vietnamNow } from '../_lib/lunar';
-import Chat from './Chat';
+import Chat from '../../_components/Chat';
+import Lanterns from '../../_components/Lanterns';
+import { useLobby } from '../../_lib/lobby';
+import { type Season, seasonOf, vietnamNow } from '../../_lib/lunar';
 import Headline from './Headline';
-import Lanterns from './Lanterns';
 import Petals from './Petals';
 import Phin from './Phin';
 import VietnamNow from './VietnamNow';
@@ -44,7 +45,7 @@ const links = [
 const worlds = [
   { href: '/world', icon: '🏮', name: 'Hội An', about: 'A lantern-lit street in Hội An' },
   { href: '/world2', icon: '🛵', name: 'Sài Gòn', about: 'Nguyễn Huệ at golden hour' },
-  { href: '/world3', icon: '🌿', name: 'Rừng', about: 'A jungle to explore with other visitors' },
+  { href: '/', icon: '🌿', name: 'Rừng', about: 'A jungle to explore with other visitors' },
 ];
 
 function hasWebGL() {
@@ -70,6 +71,7 @@ function currentSeason() {
 export default function Home() {
   const [season, setSeason] = useState<Season | null>(null);
   const [webgl, setWebgl] = useState(true);
+  const lobby = useLobby('archive');
 
   useEffect(() => {
     setSeason(currentSeason());
@@ -122,7 +124,7 @@ export default function Home() {
       </main>
 
       {season?.id === 'tet' && <Petals />}
-      <Chat />
+      <Chat lobby={lobby} />
     </div>
   );
 }

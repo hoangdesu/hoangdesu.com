@@ -4,6 +4,7 @@ import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
+import { useLobby } from '../_lib/lobby';
 import Effects from './_components/Effects';
 import { FOG_DARK, forgetFog } from './_components/fog';
 import { createGame } from './_components/game';
@@ -95,6 +96,8 @@ export default function JunglePage() {
 
   // only join the room once actually exploring
   const { peers, status, emote, ping, share } = useNet(game, started ? me : null);
+  // the chat and the list of who is online: there from the start screen on
+  const lobby = useLobby('jungle', me && { ...me, gear, mastery: found.length });
   // everyone sees your gear, and your mastery when you show it off
   useEffect(() => share({ gear, mastery: found.length }), [share, gear, found]);
 
@@ -185,18 +188,6 @@ export default function JunglePage() {
   }, []);
   const onReady = useCallback(() => setReady(true), []);
 
-  // on phones keep the explorer clear of the panel: it is a bottom sheet
-  // when upright, and on the right when on its side
-  useEffect(() => {
-    const upright = window.innerHeight > window.innerWidth;
-    game.camera.shift =
-      reading && touch
-        ? upright
-          ? { x: 0, z: 13 }
-          : { x: 10, z: 0 }
-        : { x: 0, z: 0 };
-  }, [game, reading, touch]);
-
   return (
     <>
       <div
@@ -253,6 +244,8 @@ export default function JunglePage() {
         status={status}
         locked={locked}
         me={me ? { name: nameOf(me), shirt: colourOf(me) } : { name: '', shirt: '#fff' }}
+        gear={gear}
+        lobby={lobby}
         toasts={toasts}
         onStart={() => {
           unlock();

@@ -1,0 +1,34 @@
+[Unit]
+Description=hoangdesu.com server: the chat and who is online (server/)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/hoangdesu/hoangdesu-server
+Environment=ADDR=127.0.0.1:8787
+Environment=DB_PATH=/var/lib/hoangdesu/chat.db
+# ADMIN_TOKEN and ALLOWED_ORIGINS, written by setup.sh
+EnvironmentFile=-/etc/hoangdesu/env
+# a throwaway user of its own, and /var/lib/hoangdesu the only place it writes
+DynamicUser=yes
+StateDirectory=hoangdesu
+Restart=always
+RestartSec=2
+# time to say goodbye to every socket, so pages reconnect to the next process
+TimeoutStopSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+# leave the rest of the 1 GB to nginx and the system
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

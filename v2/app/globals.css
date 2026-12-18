@@ -1005,6 +1005,70 @@ h3:hover {
     }
 }
 
+.chat-as b {
+    margin-left: 6px;
+    color: #ffc;
+}
+
+/* in the jungle: its colours, in the right-hand column above the minimap */
+.chat-panel.game {
+    right: 12px;
+    bottom: 244px;
+    z-index: 40;
+    height: min(420px, calc(100vh - 320px));
+    border-color: rgba(242, 193, 78, 0.2);
+    background-color: rgba(13, 33, 27, 0.94);
+    color: #f4ecd8;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+}
+
+/* a short window has no room above the minimap: beside it instead */
+@media (max-height: 600px) {
+    .chat-panel.game {
+        bottom: 12px;
+        right: 236px;
+        height: min(420px, calc(100vh - 80px));
+    }
+}
+
+.game .chat-close,
+.game .mine .chat-name,
+.game .chat-as b {
+    color: #f4ecd8;
+}
+
+.game .chat-input:focus {
+    border-color: #f2c14e;
+}
+
+.game .mine .chat-bubble,
+.game .chat-send {
+    background-color: #f2c14e;
+    color: #2a1d05;
+}
+
+/* a phone in the jungle, upright or on its side: the whole screen, sized by
+   ChatPanel to what the on-screen keyboard leaves */
+.chat-panel.sheet {
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: auto;
+    z-index: 50;
+    width: auto;
+    height: 100%;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    box-sizing: border-box;
+}
+
+.sheet .chat-input {
+    font-size: 16px;
+}
+
 /* which wraps it to three lines, so a short phone packs them tighter */
 @media (max-width: 640px) and (max-height: 600px) {
     .has-chat .vn-now {

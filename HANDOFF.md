@@ -5,6 +5,24 @@ See `AGENTS.md` for the workflow and the required handoff format.
 
 ---
 
+## Jungle at `/`, Go server, VPS deploy — branch `jungle-home-go-server`
+
+- Date: 2026-12-18
+- Status: ready-for-review (uncommitted)
+- Scope: the jungle moved from `/world3` to `/` (`v2/app/(jungle)/`); the old
+  home page archived at `/archive`; the Cloudflare Worker chat replaced by a Go
+  server with SQLite (`server/`); places open nearly full screen
+  (`PlaceOverlay.tsx`); hold Tab / tap 👥 for everyone online (`Players.tsx`);
+  chat inside the jungle HUD; deploy files for the nginx VPS (`deploy/`)
+- Commands run: `go vet`, `go test -race ./...` (server); `tsc`, `eslint`,
+  `next build` (static export); headless-Chrome end-to-end runs against the
+  Go server serving `out/` (desktop, 390 px and 360 px phones, landscape)
+- Not verified: nginx config (no nginx here), anything on the VPS itself
+- Note for the review above: `game.camera.shift` and the side panel are gone,
+  so its finding 3 (orientation and the camera shift) no longer applies
+
+---
+
 ## world3 page review — `v2/app/world3/page.tsx`
 
 - Date: 2026-12-08

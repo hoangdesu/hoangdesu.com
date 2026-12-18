@@ -6,6 +6,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack -p 2602",
+    "dev:server": "cd ../server && go run .",
+    "dev:all": "command -v go >/dev/null || { echo 'dev:all needs Go for the server, and go is not on your PATH (pnpm dev runs the site alone)' >&2; exit 1; }; trap 'trap - EXIT INT TERM; kill 0' EXIT INT TERM; pnpm dev:server & pnpm dev",
     "build": "next build",
     "start": "next start -p 2602",
     "lint": "next lint",

@@ -101,7 +101,7 @@ export default function Hud({
             <Link href='/world' className='underline'>
               Hội An by night
             </Link>
-            <Link href='/' className='underline'>
+            <Link href='/archive' className='underline'>
               Plain 2D site
             </Link>
           </p>
